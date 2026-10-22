@@ -19,3 +19,12 @@
 - Headless tests: 23 AI elements generated; customData survived JSON serialization; synthetic manual rectangle survived regeneration; synthetic bound arrow retained bindings after regeneration.
 - TD selected over LR for loop clarity. Arabic `إنشاء المستخدم` parsed/rendered; long English labels wrap aggressively at 20 px.
 - Offline regeneration after initial load passed. AI updates use `captureUpdate: NEVER`; real pointer-drawn Ctrl+Z remains a manual confirmation.
+
+## 2026-10-22 — Phase 1 production scaffold
+
+- Frontend: React `18.3.1`, Vite `5.4.10`, TypeScript `5.6.3`, npm `11.13.0`.
+- Backend: Python `3.12.13` isolated at `backend/.venv`, FastAPI `0.115.6`, Pydantic `2.10.5`, uvicorn `0.34.0`, pytest `8.3.4`.
+- Added the minimal `/api/health` FastAPI router/model, typed frontend `getHealth()` service, Vite `/api` proxy, and plain Phase 1 status UI.
+- Backend tests pass and frontend production build passes.
+- Port 8000 was occupied by an unrelated nginx service in this environment. Proxy verification was run against FastAPI on temporary port 8001, then the committed Vite config was restored to the required `127.0.0.1:8000` target.
+- No Phase 2 dependencies or functionality were added.

@@ -1,8 +1,44 @@
 # Jarvis Voice-to-Whiteboard Demo
 
-Current status: **Phase 0 — workspace bootstrap and technical spikes**.
+Current status: **Phase 1 — production scaffold**.
 
-This is a local demo investigation. Phase 0 verifies the renderer, local Qwen model, Egyptian Arabic ASR environment, and media conversion before any production application work begins.
+This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real application now begins under `frontend/`, `backend/`, and `shared/`.
+
+## Structure
+
+- `frontend/` — real React + TypeScript + Vite application
+- `backend/` — real FastAPI application
+- `shared/` — future Pydantic-to-TypeScript schema boundary
+- `spikes/` — disposable Phase 0 validation code
+- `_references/` — ignored upstream source checkouts
+
+Excalidraw and diagram generation begin in Phase 2; they are intentionally not installed in the production frontend yet.
+
+## Run the backend
+
+```bash
+cd backend
+source .venv/bin/activate
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+## Run the frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The frontend calls `/api/health`; Vite proxies that path to `http://127.0.0.1:8000`.
+
+## Test the backend
+
+```bash
+cd backend
+source .venv/bin/activate
+pytest
+```
 
 ## Run the spikes
 
@@ -14,4 +50,3 @@ python spikes/asr/check_install.py
 ```
 
 Reference repositories live under `_references/` and are intentionally ignored by Git.
-
