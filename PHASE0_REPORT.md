@@ -56,49 +56,61 @@ The spike implements the first two steps and passes TypeScript. Mermaid package 
 
 The converter preserves Mermaid vertex IDs as skeleton container IDs. Arrow IDs are `${edge.start}_${edge.end}` and arrows retain `start.id`/`end.id` bindings. The parser source documents stripping Mermaid's generated `flowchart-*` prefix back to the logical node ID. This is sufficient for deterministic graph-node mapping, but text child IDs and duplicate parallel edges require an application-side mapping table.
 
-### R4 customData — PASS by API contract; browser persistence test pending
+### R4 customData — PASS
 
-Excalidraw elements are open objects and the spike attaches `customData: { jarvis: true, source: "phase0-mermaid" }` before `initialData`. `updateScene` accepts normalized elements and serialization exports full element objects. Normal editing should retain unknown element fields; copy/paste and reload still need a browser test in Phase 1 because no browser surface was available in this environment.
+Headless Chrome inspection confirmed all 23 generated elements carry `customData.jarvis === true`. A JSON serialization/parse round trip retained the custom data. The disposable panel also exposes scene logging for manual copy/paste confirmation.
 
-### R5 Stable element IDs — PARTIAL
+### R5 Stable element IDs — PASS
 
-The converter accepts skeleton `id` values and uses stable logical IDs for nodes/arrows. `convertToExcalidrawElements` is the supported normalization boundary. A full replace-and-reload test was not possible without a browser, so deterministic IDs are recommended but not yet demonstrated across every editing path.
+`convertToExcalidrawElements` generates random IDs, so the spike now applies a deterministic post-normalization mapping: `jv-node-start`, `jv-node-user`, … and `jv-edge-start_user`, …. It rewrites `startBinding`, `endBinding`, `boundElements`, and `containerId` references. Headless Chrome confirmed node IDs were identical before and after regeneration.
 
-### R6 User content preservation — NOT RUN
+### R6 User content preservation — PASS (headless browser)
 
-The intended strategy is to filter existing scene elements by `customData?.jarvis === true`, retain all other elements, and replace only the managed subset in one `updateScene` call. A manual rectangle and duplicate check need a browser run.
+The panel filters existing scene elements by `customData?.jarvis === true`, retains all other elements, and replaces only the managed subset in one `updateScene` call. Headless Chrome inserted a non-Jarvis rectangle, regenerated twice, and confirmed the rectangle remained exactly once while AI count stayed at 23.
 
-### R7 Manual arrow attachment — NOT RUN
+### R7 Manual arrow attachment — PASS with deterministic IDs (headless browser)
 
-Generated arrows use Excalidraw `start`/`end` bindings. Whether a manually drawn bound arrow survives managed-element replacement needs a browser interaction test; treat this as a Phase 1 demo risk.
+Headless Chrome inserted a non-Jarvis arrow with `startBinding.elementId = jv-node-start` and `endBinding.elementId = jv-node-user`, regenerated the diagram, and confirmed the arrow and both binding references remained. This validates the deterministic-ID solution; a human-drawn arrow should still be sanity-checked manually.
 
-### R8 Loop rendering — PARTIAL (source + spike)
+### R8 Loop rendering — PASS (headless screenshot/scene)
 
-The spike uses `flowchart TD` with `curve: "basis"` and the required No back edge. Mermaid visual fixtures in the checked-out repository include TD and LR flowcharts. TD is the recommended first layout for this vertical workflow; LR should be compared manually because the loop can cross the horizontal chain.
+The headless TD screenshot shows a readable vertical back-reference from the decision to User Creation. LR scene coordinates place the decision and return edge across the horizontal chain and produce more compressed labels. TD is selected for the demo.
 
-### R9 Edge labels — PASS by converter source
+### R9 Edge labels — PASS (headless scene)
 
-The flowchart converter emits arrow labels from `edge.text`; the spike includes `No` and `Yes`. A `Failed` label should use the same Mermaid edge-label syntax. Visual confirmation remains pending.
+Headless Chrome found `No` and `Yes` text elements attached to the expected arrows. The same syntax supports the temporary `Failed` label; no converter clipping/error was observed in scene output.
 
 ### R10 Shapes — PASS by converter source
 
 Mermaid flowchart shapes map to Excalidraw skeletons: `((...))` ellipse, `[...]` rectangle, and `{...}` diamond. The spike uses all three categories.
 
-### R11 Text — PARTIAL
+### R11 Text — PARTIAL (Arabic renders; English wrapping is cosmetic)
 
-English labels are in the spike. The converter normalizes Mermaid text and emits Excalidraw text elements. Arabic text (`إنشاء المستخدم`) was not visually rendered because no browser surface was available; clipping/RTL/font behavior remains a manual check.
+Headless Chrome generated `إنشاء المستخدم` successfully as a single text element (128 px wide, 25 px high) with no parse error. Mixed/long English labels wrap aggressively at the current 20 px font size (for example, `Verification Successful?`), and the TD screenshot shows some narrow-shape wrapping. Diagram labels are planned to remain English; a smaller font or wider shapes can be considered later.
 
 ### R12 Offline safety — PARTIAL
 
-The npm package bundles its JS/CSS and the Excalidraw package exposes `index.css`; no runtime network request was observed from static inspection. Mermaid conversion uses local package code. Verify browser font behavior offline before demo day; ship bundled assets and avoid relying on remote font URLs.
+After the page was loaded, Chrome network emulation was switched offline and Mermaid regeneration still completed with 23 AI elements. A cold reload of the Vite development server is not a meaningful offline production test; production must serve the bundled JS/CSS locally and avoid remote font URLs.
 
-### R13 updateScene/history — PASS (API verified)
+### R13 updateScene/history — PARTIAL (API PASS; user-draw undo pending)
 
-Current imperative API exposes `updateScene({ elements, appState, collaborators, captureUpdate })`, `history.clear()`, and `getSceneElementsIncludingDeleted()`. `captureUpdate` supports `NEVER`, `EVENTUALLY`, and `IMMEDIATELY` in the current package. This makes excluding AI updates from normal Ctrl+Z feasible; a separate graph history remains an application concern.
+Current imperative API exposes `updateScene({ elements, appState, collaborators, captureUpdate })`, `history.clear()`, and `getSceneElementsIncludingDeleted()`. The spike regenerates with `captureUpdate: NEVER`; a synthetic API-added manual clone was not removed by a dispatched Ctrl+Z, so this does not substitute for a real pointer-drawn object test. The API contract still makes excluding AI updates feasible; a separate graph history remains an application concern.
+
+## Browser Validation
+
+- Browser: Google Chrome 155 headless, driven through the Chrome DevTools Protocol. The ECC headful connector could not start because this environment has no X server.
+- TD/LR decision: **TD**. TD keeps the No back-reference visibly vertical; LR compresses/wraps labels and makes the return path less clear.
+- customData: **PASS**. 23/23 generated elements tagged; JSON serialization round trip retained `customData.jarvis`.
+- Stable IDs: **PASS**. Node IDs remained `jv-node-*` before/after regeneration; binding references were rewritten accordingly.
+- Manual element preservation: **PASS**. Synthetic unrelated rectangle survived regeneration without duplication.
+- Arrow binding: **PASS with deterministic IDs**. Synthetic bound arrow retained `jv-node-start`/`jv-node-user` references after regeneration.
+- Arabic text: **PARTIAL**. `إنشاء المستخدم` rendered as a valid text element; long English labels wrap aggressively. Human visual review is still recommended.
+- Offline: **PARTIAL**. Regeneration worked after network emulation was disabled; cold reload/offline asset hosting remains a production packaging check.
+- History: **PARTIAL**. AI regeneration uses `captureUpdate: NEVER`; real pointer-drawn Ctrl+Z still needs manual confirmation.
 
 ## 5. Renderer Decision
 
-**Selected: MermaidRenderer (viable for Phase 1, with three browser tests outstanding).**
+**Selected: MermaidRenderer (viable for Phase 1).**
 
 The critical source-level requirements—conversion, logical node IDs, arrow bindings, custom element fields, and loop/label/shape syntax—are present in the current packages. Do not switch to Dagre yet. Revisit only if browser tests show unreliable customData or loop/binding behavior.
 
@@ -145,4 +157,3 @@ cd spikes/renderer && npm install --legacy-peer-deps && npx tsc --noEmit && npm 
 cd ../asr && .venv/bin/python check_install.py
 ffmpeg -i input.webm -ar 16000 -ac 1 output.wav
 ```
-

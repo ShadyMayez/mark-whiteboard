@@ -4,3 +4,7 @@ header { padding: 12px 20px; border-bottom: 1px solid #ddd; }
 h1 { margin: 0; font-size: 18px; }
 p { margin: 4px 0 0; color: #555; font-size: 13px; }
 section { flex: 1; min-height: 0; }
+.controls, .metrics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.controls button { border: 1px solid #aaa; border-radius: 5px; background: #fff; padding: 6px 9px; cursor: pointer; }
+.controls button:hover { background: #f1f3f5; }
+.metrics { color: #444; font-size: 12px; gap: 18px; }
