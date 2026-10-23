@@ -45,3 +45,4 @@
 - Headless browser evidence: a real rectangle, text element, and arrow produced three saved elements; all three survived reload. Corrupt storage left the Excalidraw surface usable. Clear Board removed saved data while leaving the surface mounted.
 - Toolbar sanity evidence: selection, rectangle, diamond, ellipse, arrow, free draw, and text controls are present.
 - Delete-after-reload and Ctrl+Z / Ctrl+Shift+Z were not claimed from headless key/selection automation; manual confirmation remains required for those interactions.
+- Cold-load network inspection requested only local Vite modules, local Excalidraw CSS/fonts, the local `/api/health` endpoint, and inline `data:image/svg+xml` assets; no remote font, JavaScript, or image host was requested.
