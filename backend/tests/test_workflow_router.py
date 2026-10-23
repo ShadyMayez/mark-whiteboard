@@ -34,6 +34,14 @@ def test_node_label_match() -> None:
     assert WorkflowRouter().route("بعد Email Verification ضيف Fraud Check", WORKFLOWS).workflow_id == "w1"
 
 
+def test_unrelated_command_defaults_to_new_workflow() -> None:
+    result = WorkflowRouter().route(
+        "جورج عندنا CRM و WhatsApp agents وعايز نبدأ عملية سيلز جديدة",
+        WORKFLOWS,
+    )
+    assert (result.action, result.method) == ("new_workflow", "rule")
+
+
 def test_ambiguous_deterministic_match() -> None:
     workflows = [
         WorkflowMetadata(id="w1", title="Customer Verification", summary="customer verification", node_labels=["Verification"]),
@@ -46,11 +54,11 @@ def test_ambiguous_deterministic_match() -> None:
 
 def test_invalid_llm_id_becomes_clarification() -> None:
     model = FakeModel(WorkflowRoute(action="existing_workflow", workflow_id="w99", method="llm"))
-    result = WorkflowRouter(model).route("غير خطوة", WORKFLOWS)
+    result = WorkflowRouter(model).route("account audit logging", WORKFLOWS)
     assert result.action == "clarification"
 
 
 def test_llm_fallback_can_select_valid_id() -> None:
     model = FakeModel(WorkflowRoute(action="existing_workflow", workflow_id="w1", method="llm"))
-    result = WorkflowRouter(model).route("غير خطوة", WORKFLOWS)
+    result = WorkflowRouter(model).route("account audit logging", WORKFLOWS)
     assert result.workflow_id == "w1"

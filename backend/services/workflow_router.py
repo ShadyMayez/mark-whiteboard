@@ -9,6 +9,9 @@ from services.reference_resolver import normalize_reference
 
 ROUTE_THRESHOLD = 0.34
 ROUTE_MARGIN = 0.12
+# A command with no vocabulary overlap is a new workflow by default. The
+# router should not force unrelated work into the currently open card.
+LLM_FALLBACK_MIN_SCORE = 0.15
 NEW_FLOW_PATTERN = re.compile(r"(?:new\s+(?:flow|workflow|diagram)|flow\s+جديد|workflow\s+جديد|diagram\s+جديد|اعمل\s+(?:flow|workflow|diagram)\s+جديد|ابد[اأ]\s+(?:flow|workflow)\s+جديد)", re.IGNORECASE)
 
 
@@ -73,10 +76,12 @@ class WorkflowRouter:
         if len(ranked) > 1 and best_score >= ROUTE_THRESHOLD and best_score - second_score < ROUTE_MARGIN:
             candidates = [item.id for score, item in ranked if best_score - score < ROUTE_MARGIN]
             return WorkflowRoute(action="clarification", question="Which workflow do you want to update?", candidates=candidates, method="deterministic")
+        if best_score < LLM_FALLBACK_MIN_SCORE:
+            return WorkflowRoute(action="new_workflow", method="rule")
         try:
             route = self.model.route(transcript, workflows)
         except Exception:
-            return WorkflowRoute(action="clarification", question="Which workflow do you want to update?", candidates=[item.id for item in workflows], method="llm")
+            return WorkflowRoute(action="new_workflow", method="rule")
         if route.action == "existing_workflow" and route.workflow_id not in {item.id for item in workflows}:
             return WorkflowRoute(action="clarification", question="Which workflow do you want to update?", candidates=[item.id for item in workflows], method="llm")
         return route

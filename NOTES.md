@@ -131,3 +131,9 @@
 - Added a compact workflow sidebar with active-card switching, `+ New Workflow`, per-workflow AI undo, and `Clear Workflow` scoped to the active card.
 - Added `/api/workflows/route` with deterministic no-workflow/explicit-new/title-summary-node matching (threshold `0.34`, margin `0.12`) and qwen3.5:4b structured-output fallback only for uncertain cases. Invalid model workflow IDs become clarification rather than mutating an arbitrary card.
 - Verification: backend `45 passed`; TypeScript check passed; Vite production build passed (large existing Excalidraw/Mermaid chunks remain warnings); live route checks selected `w2` for refund commands and `new_workflow` for explicit new-flow commands. Voice transcription UI and typed Jarvis flow remain intact; no automatic speech execution, wake word, or embeddings were added.
+
+## 2026-10-23 — New-workflow routing default
+
+- Unrelated commands now default to `new_workflow` when there is no meaningful title, summary, or node-label overlap. This is the normal path for introducing a new system; the router no longer asks the user to choose between unrelated cards.
+- Clarification remains reserved for genuinely similar existing matches (for example, two workflows sharing the same verification concept). Low-confidence but non-zero overlap can still use the qwen3.5:4b router fallback; invalid returned IDs remain safely rejected.
+- Added regression coverage for the WhatsApp/CRM-style unrelated command and verified the live `/api/workflows/route` response is `{"action":"new_workflow","method":"rule"}`.

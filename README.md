@@ -55,7 +55,7 @@ Phase 6 demo sequence:
 3. Type the Failed-profile loop command; the labeled back edge appears.
 4. Use Undo AI Change to step backward through graph changes while preserving manual drawings.
 
-The canonical graph and up to 20 AI history versions persist independently per workflow under workspace v3. Prompt routing first selects an existing card, creates a new workflow for explicit new-flow language, or asks for clarification when relevance is ambiguous.
+The canonical graph and up to 20 AI history versions persist independently per workflow under workspace v3. Prompt routing first selects an existing card when its title, summary, or node labels clearly match; unrelated commands default to a new workflow, while clarification is reserved for genuinely ambiguous existing matches.
 
 Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
 
