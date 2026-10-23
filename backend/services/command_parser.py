@@ -1,4 +1,4 @@
-"""Deterministic extraction of Jarvis voice commands from ASR transcripts."""
+"""Deterministic extraction of Friday voice commands from ASR transcripts."""
 
 from dataclasses import dataclass
 import re
@@ -6,7 +6,7 @@ import unicodedata
 from difflib import SequenceMatcher
 
 
-START_MARKERS = ("jarvis", "جارفيس", "جارفس", "جارفز")
+START_MARKERS = ("friday", "fridy", "فرايدي", "فرايداي", "فرايدى")
 END_MARKERS = ("end", "إند", "اند", "انتهى", "انتهي", "finish", "stop")
 _TOKEN_RE = re.compile(r"[^\w\u0600-\u06ff]+", re.UNICODE)
 
@@ -41,7 +41,7 @@ class ParsedCommand:
 def parse_command(transcript: str) -> ParsedCommand:
     """Extract the spoken command without fuzzy-editing its contents.
 
-    Start markers may be fuzzy matched because ASR commonly misspells Jarvis.
+    Start markers may be fuzzy matched because ASR commonly misspells Friday.
     End markers are exact and only recognized in the final five normalized
     tokens, preventing a natural mid-command ``End`` from truncating speech.
     """

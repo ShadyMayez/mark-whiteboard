@@ -177,3 +177,9 @@
 - `Jarvis` activates command capture. `Jarvis End` and `Jarvis Stop` terminate the accumulated command, which then enters the same routing/planning pipeline; listening automatically rearms afterward.
 - Added an always-visible microphone status bar: off, starting, listening for Jarvis, command active, processing, or unavailable. Active listening uses a pulsing indicator and never silently claims microphone availability.
 - The in-app browser used for automated inspection does not expose MediaRecorder, so it correctly shows the unsupported-browser error if enabled. Full wake-word audio validation requires Chrome/Edge or another browser exposing `getUserMedia` and MediaRecorder.
+
+## Phase 8.2 — Friday wake phrase
+
+- Replaced the Jarvis wake phrase with the more distinctive `Friday`, including fuzzy `Fridy` and Arabic ASR variants `فرايدي`, `فرايداي`, and `فرايدى`.
+- Persistent commands now start with `Friday` and finish with `Friday End` or `Friday Stop`. User-facing branding, controls, listening states, transcript labels, planner identity, tests, and current README instructions use Friday.
+- Existing `jarvis-*` storage keys and `customData.jarvis` metadata remain unchanged intentionally so saved sessions and managed whiteboard elements migrate without data loss.

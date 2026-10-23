@@ -15,7 +15,7 @@ export function CommandInput({ command, busy, recorderState, autoRunVoice, wakeS
   return <form className="command-panel" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
     <textarea
       dir="auto"
-      aria-label="Jarvis command"
+      aria-label="Friday command"
       value={command}
       disabled={busy}
       onChange={(event) => onChange(event.target.value)}
@@ -26,8 +26,8 @@ export function CommandInput({ command, busy, recorderState, autoRunVoice, wakeS
       rows={2}
     />
     <button className={`mic-button ${recorderState}`} type="button" aria-label={recorderState === "recording" ? "Stop recording" : "Record voice command"} disabled={busy || recorderState === "transcribing" || ["starting", "armed", "command", "processing"].includes(wakeStatus)} onClick={onMicToggle}>{recorderState === "recording" ? "⏹" : recorderState === "transcribing" ? "…" : "🎤"}</button>
-    <button type="submit" disabled={busy || !command.trim()}>{busy ? "Understanding…" : "Run Jarvis"}</button>
+    <button type="submit" disabled={busy || !command.trim()}>{busy ? "Understanding…" : "Run Friday"}</button>
     <label className="auto-run-toggle"><input type="checkbox" checked={autoRunVoice} onChange={(event) => onAutoRunVoiceChange(event.target.checked)} /> Auto-run voice commands</label>
-    <button className={`wake-toggle ${wakeStatus}`} type="button" onClick={onWakeToggle} disabled={wakeStatus === "starting"}>{wakeStatus === "armed" || wakeStatus === "command" || wakeStatus === "processing" ? "Turn off Jarvis listening" : "Enable always-listening Jarvis"}</button>
+    <button className={`wake-toggle ${wakeStatus}`} type="button" onClick={onWakeToggle} disabled={wakeStatus === "starting"}>{wakeStatus === "armed" || wakeStatus === "command" || wakeStatus === "processing" ? "Turn off Friday listening" : "Enable always-listening Friday"}</button>
   </form>;
 }

@@ -7,7 +7,7 @@ from api.transcribe import router as transcribe_router
 from api.workflows import router as workflows_router
 from api.commands import router as commands_router
 
-app = FastAPI(title="Jarvis Voice-to-Whiteboard Backend")
+app = FastAPI(title="Friday Voice-to-Whiteboard Backend")
 app.include_router(health_router, prefix="/api")
 app.include_router(graph_router, prefix="/api")
 app.include_router(interpret_router, prefix="/api")

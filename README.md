@@ -1,4 +1,4 @@
-# Jarvis Voice-to-Whiteboard Demo
+# Friday Voice-to-Whiteboard Demo
 
 Current status: **Phase 8 — Voice-controlled multi-workflow whiteboard**.
 
@@ -14,7 +14,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 
 The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, deterministic graph edits, and lightweight workflow routing. The local `qwen3.5:4b` model converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; it is used as a router fallback only when title/summary/node-label matching is uncertain. The deterministic graph engine remains the only code that mutates graphs. The frontend renders canonical graphs with Dagre into editable Excalidraw diagrams.
 
-Typed and spoken Egyptian Arabic, Arabic, English, and mixed-language commands flow through deterministic Jarvis command parsing, workflow routing, `/api/interpret`, and the local planner into the editable Excalidraw workflow. In a browser with MediaRecorder support, the user can explicitly enable persistent Jarvis listening after granting microphone permission. Saying `Jarvis` starts a command; `Jarvis End` or `Jarvis Stop` completes and runs it. Raw ASR transcripts and parsed commands stay visible, and click-to-record remains available when persistent listening is off.
+Typed and spoken Egyptian Arabic, Arabic, English, and mixed-language commands flow through deterministic Friday command parsing, workflow routing, `/api/interpret`, and the local planner into the editable Excalidraw workflow. In a browser with MediaRecorder support, the user can explicitly enable persistent Friday listening after granting microphone permission. Saying `Friday` starts a command; `Friday End` or `Friday Stop` completes and runs it. Raw ASR transcripts and parsed commands stay visible, and click-to-record remains available when persistent listening is off.
 
 ## Run the backend
 
@@ -50,7 +50,7 @@ The Phase 5 structural evaluation passed 21 of 23 cases (91.3%).
 
 Phase 6 demo sequence:
 
-1. Type the User Onboarding creation command and click Run Jarvis.
+1. Type the User Onboarding creation command and click Run Friday.
 2. Type the Customer Profile insertion command; the existing workflow updates.
 3. Type the Failed-profile loop command; the labeled back edge appears.
 4. Use Undo AI Change to step backward through graph changes while preserving manual drawings.
@@ -59,11 +59,11 @@ The canonical graph and up to 20 AI history versions persist independently per w
 
 ## Phase 8 voice workflow pipeline
 
-- `POST /api/commands/parse` extracts text after `Jarvis`, `جارفيس`, `جارفس`, or `جارفز` (including small ASR spelling errors) and trims only exact end markers near the transcript end: `End`, `إند`, `اند`, `انتهى`, `انتهي`, or `Finish`.
+- `POST /api/commands/parse` extracts text after `Friday`, `Fridy`, `فرايدي`, `فرايداي`, or `فرايدى` (including small ASR spelling errors) and trims only exact end markers near the transcript end: `End`, `إند`, `اند`, `انتهى`, `انتهي`, `Finish`, or `Stop`.
 - Missing markers fall back safely to the available transcript; marker-only input produces clarification instead of mutating a graph.
 - Voice commands route to an existing workflow, a new workflow, or clickable clarification candidates using the same deterministic routing and graph planner as typed commands.
 - Voice updates preserve manual drawings and use the same workflow-scoped AI undo as typed updates.
-- `Enable always-listening Jarvis` keeps the microphone armed in independently decodable four-second segments and sends them only to the local ASR endpoint. A pulsing status bar distinguishes listening, active-command, processing, and unavailable states.
+- `Enable always-listening Friday` keeps the microphone armed in independently decodable four-second segments and sends them only to the local ASR endpoint. A pulsing status bar distinguishes listening, active-command, processing, and unavailable states.
 
 Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
 
