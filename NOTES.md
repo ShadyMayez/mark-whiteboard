@@ -36,3 +36,12 @@
 - Added a live backend Connected / Disconnected indicator using `/api/health`.
 - Standardized the FastAPI server and Vite proxy on port `8001` because port `8000` is occupied by nginx in this environment.
 - Mermaid, diagram generation, voice input, and AI graph behavior remain outside this phase.
+
+## 2026-10-23 — Phase 2 acceptance closeout
+
+- Added localStorage persistence under `jarvis-whiteboard-board-v1` with a 300 ms debounce and filtering of deleted elements.
+- Missing storage and corrupt JSON both load as an empty board without crashing.
+- Added a confirmation-gated Clear Board action that clears the visible scene and saved data.
+- Headless browser evidence: a real rectangle, text element, and arrow produced three saved elements; all three survived reload. Corrupt storage left the Excalidraw surface usable. Clear Board removed saved data while leaving the surface mounted.
+- Toolbar sanity evidence: selection, rectangle, diamond, ellipse, arrow, free draw, and text controls are present.
+- Delete-after-reload and Ctrl+Z / Ctrl+Shift+Z were not claimed from headless key/selection automation; manual confirmation remains required for those interactions.

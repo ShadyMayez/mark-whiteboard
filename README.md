@@ -32,6 +32,10 @@ npm run dev
 
 The frontend calls `/api/health`; Vite proxies that path to `http://127.0.0.1:8001`.
 
+The manual board is persisted in browser localStorage under `jarvis-whiteboard-board-v1`. Changes are saved with a short debounce, and the top-bar Clear Board action requires confirmation before removing the saved scene.
+
+For the remaining manual interaction check, draw a rectangle, press Ctrl+Z, then press Ctrl+Shift+Z (or use the Excalidraw Undo and Redo buttons) and confirm the rectangle disappears and returns.
+
 ## Test the backend
 
 ```bash
