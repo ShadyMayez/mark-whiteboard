@@ -46,3 +46,14 @@
 - Toolbar sanity evidence: selection, rectangle, diamond, ellipse, arrow, free draw, and text controls are present.
 - Delete-after-reload and Ctrl+Z / Ctrl+Shift+Z were not claimed from headless key/selection automation; manual confirmation remains required for those interactions.
 - Cold-load network inspection requested only local Vite modules, local Excalidraw CSS/fonts, the local `/api/health` endpoint, and inline `data:image/svg+xml` assets; no remote font, JavaScript, or image host was requested.
+
+## 2026-10-23 — Phase 3 graph renderer
+
+- Installed and pinned `@excalidraw/mermaid-to-excalidraw@2.3.0` alongside Excalidraw `0.18.0`.
+- Added temporary frontend-owned canonical Graph types, defensive validation, the User Onboarding demo graph, and deterministic `graphToMermaid` conversion with TD layout, safe labels, Yes/No labels, and a back edge.
+- Added `MermaidRenderer`: validate → Mermaid parse → Excalidraw conversion → stable IDs → `customData` metadata. Node IDs use `jv-node-<nodeId>` and edge IDs use `jv-edge-<edgeId>`.
+- Production Generate Demo Diagram renders 23 managed elements. Browser evidence showed 7 stable node IDs, 7 stable edge IDs, all expected labels/shapes, and a visible loop edge.
+- Manual rectangle preservation passed across generation and regeneration: one manual element remained while the managed set stayed at 23 elements with no duplicates.
+- Reload passed with both the manual rectangle and 23 Jarvis elements restored from the existing board storage. Invalid graph input was rejected before rendering and left the existing scene untouched.
+- Generated content is scrolled into view after rendering. Manual repositioning of Jarvis-managed nodes may be reset on regeneration.
+- Frontend TypeScript and production build pass; backend tests remain green. No Phase 4 or AI functionality was added.
