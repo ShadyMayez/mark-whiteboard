@@ -1,0 +1,15 @@
+{
+  "version": 1, "title": "User Onboarding", "next_node": 9, "next_edge": 10,
+  "nodes": [
+    {"id":"n1","type":"start","label":"Start"}, {"id":"n2","type":"process","label":"User Creation"},
+    {"id":"n3","type":"process","label":"Email Verification"}, {"id":"n4","type":"decision","label":"Verification Successful?"},
+    {"id":"n5","type":"process","label":"Account Activation"}, {"id":"n8","type":"process","label":"Create Customer Profile"},
+    {"id":"n6","type":"process","label":"Welcome Message"}, {"id":"n7","type":"end","label":"End"}
+  ],
+  "edges": [
+    {"id":"e1","source":"n1","target":"n2"}, {"id":"e2","source":"n2","target":"n3"},
+    {"id":"e3","source":"n3","target":"n4"}, {"id":"e4","source":"n4","target":"n2","label":"No"},
+    {"id":"e5","source":"n4","target":"n5","label":"Yes"}, {"id":"e8","source":"n5","target":"n8"},
+    {"id":"e9","source":"n8","target":"n6"}, {"id":"e7","source":"n6","target":"n7"}
+  ]
+}

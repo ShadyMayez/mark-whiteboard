@@ -1,0 +1,10 @@
+{
+  "version": 1, "title": "Profiles", "next_node": 5, "next_edge": 4,
+  "nodes": [
+    {"id":"n1","type":"start","label":"Start"},
+    {"id":"n2","type":"process","label":"Create Customer Profile"},
+    {"id":"n3","type":"process","label":"Verify Customer Profile"},
+    {"id":"n4","type":"end","label":"End"}
+  ],
+  "edges": [{"id":"e1","source":"n1","target":"n2"},{"id":"e2","source":"n2","target":"n3"},{"id":"e3","source":"n3","target":"n4"}]
+}

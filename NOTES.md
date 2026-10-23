@@ -72,3 +72,16 @@
 - `backend/.venv/bin/python shared/generate_schema.py` exports `shared/graph.schema.json` and regenerates `frontend/src/graph/types.ts` with a generated-file header.
 - Backend suite: 23 tests passed. Frontend TypeScript and production build passed, and the Phase 3 browser renderer still produced 23 managed elements with the same seven stable node IDs.
 - Known limitations: fuzzy matching is an initial heuristic and the transliteration dictionary is intentionally small; parallel-edge operations require future edge-specific references when ambiguity exists.
+
+## 2026-10-23 — Phase 5 qwen graph planner
+
+- Added a stateless text-only `POST /api/interpret` pipeline: graph serialization → local Ollama structured plan → schema/plan validation → existing deterministic graph engine. The model never mutates a graph or chooses permanent graph IDs.
+- The only LLM used is the already-installed `qwen3.5:4b` through Ollama server `0.40.3`; the CLI also printed its existing client-version warning identifying client `0.24.0`. Requests use JSON Schema output, `think: false`, temperature `0`, seed `7`, a bounded output length, and keep-alive reuse. No model was downloaded.
+- The prompt uses short English workflow labels, Egyptian Arabic and transliterated technical vocabulary, explicit operation-field semantics, ambiguous-term guidance, and 11 focused examples. Current graphs are serialized as visible labels and edges only—no Mermaid, coordinates, Excalidraw data, or backend IDs.
+- New diagrams use response-local keys which deterministic code maps to `n1`, `n2`, … and `e1`, `e2`, …. Duplicate new-diagram labels and unknown temporary keys are rejected.
+- One corrective retry is allowed for invalid model output or deterministic engine rejection. The retry includes the previous output and exact error; two failures return the untouched original graph.
+- Final live structural evaluation: 23 meaningful cases, 21 passed, 2 failed, **91.3%**. Average LLM latency was `14,453 ms`, p50 `11,164 ms`, and p95 `24,943 ms`; the first request in the final run took `38,510 ms` and later warm requests were usually about 8–25 seconds.
+- The two known misses were an Arabic request to create-and-label a new edge that selected `set_edge_label` before the edge existed, and one ambiguous `verification` reference that was guessed as Email Verification rather than clarified. Synthetic ASR-like cases are not real transcription evidence.
+- Live API chaining passed: insert Create Customer Profile, add its Failed back edge, then rename Welcome Message while preserving node ID `n6`. The final rename also passed through the Vite `/api` proxy.
+- Normal backend tests do not contact Ollama: 32 tests passed. Direct and proxied health/graph endpoints passed, and frontend TypeScript/production build remained healthy.
+- The frontend is not connected to AI, and microphone/ASR/voice behavior remains unimplemented. Work stopped before Phase 6.
