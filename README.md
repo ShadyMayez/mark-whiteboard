@@ -1,6 +1,6 @@
 # Jarvis Voice-to-Whiteboard Demo
 
-Current status: **Phase 6 — Typed Jarvis-to-whiteboard working**.
+Current status: **Phase 7 — Egyptian voice transcription infrastructure (ASR setup pending)**.
 
 This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real application now begins under `frontend/`, `backend/`, and `shared/`.
 
@@ -14,7 +14,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 
 The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, and deterministic graph edits. The local `qwen3.5:4b` model now converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; the deterministic graph engine remains the only code that mutates graphs. The frontend remains responsible for rendering canonical graphs into editable Excalidraw diagrams.
 
-Typed Egyptian Arabic, Arabic, and English commands now flow from the command box through `/api/interpret` into the local planner and back into the editable Excalidraw workflow. Voice input, microphone capture, and ASR are not implemented yet.
+Typed Egyptian Arabic, Arabic, and English commands now flow from the command box through `/api/interpret` into the local planner and back into the editable Excalidraw workflow. Phase 7 adds the microphone/MediaRecorder and transcript-review UI plus `/api/transcribe`; QwenCleo runtime setup remains pending on this 4 GB GPU machine. Voice transcripts are never executed automatically.
 
 ## Run the backend
 

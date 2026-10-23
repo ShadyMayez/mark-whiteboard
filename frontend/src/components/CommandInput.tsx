@@ -1,11 +1,13 @@
 interface CommandInputProps {
   command: string;
   busy: boolean;
+  recorderState: "idle" | "recording" | "transcribing";
   onChange: (command: string) => void;
   onSubmit: () => void;
+  onMicToggle: () => void;
 }
 
-export function CommandInput({ command, busy, onChange, onSubmit }: CommandInputProps) {
+export function CommandInput({ command, busy, recorderState, onChange, onSubmit, onMicToggle }: CommandInputProps) {
   return <form className="command-panel" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
     <textarea
       dir="auto"
@@ -19,6 +21,7 @@ export function CommandInput({ command, busy, onChange, onSubmit }: CommandInput
       placeholder="مثال: بين activation و welcome message ضيف Create Customer Profile"
       rows={2}
     />
+    <button className={`mic-button ${recorderState}`} type="button" aria-label={recorderState === "recording" ? "Stop recording" : "Record voice command"} disabled={busy || recorderState === "transcribing"} onClick={onMicToggle}>{recorderState === "recording" ? "⏹" : recorderState === "transcribing" ? "…" : "🎤"}</button>
     <button type="submit" disabled={busy || !command.trim()}>{busy ? "Understanding…" : "Run Jarvis"}</button>
   </form>;
 }

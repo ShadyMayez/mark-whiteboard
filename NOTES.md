@@ -96,3 +96,20 @@
 - Browser integration evidence passed on the running app: fresh board creation, Customer Profile insertion, Failed loop, AI undo, and reload restored the User Onboarding title/canonical graph and enabled history. The frontend no longer exposes Generate Demo Diagram in the normal UI.
 - Phase 6 quality: backend pytest `32 passed`; frontend TypeScript check passed; production Vite build passed. Phase 5 live metrics remain 21/23 (91.3%).
 - Voice input, microphone, ASR, audio endpoints, and Jarvis/End speech parsing were not added. Work stopped before Phase 7.
+
+## 2026-10-23 — Phase 7 Egyptian voice transcription
+
+- Added the Phase 7 boundary without connecting speech to `/api/interpret`: browser MediaRecorder captures a short explicit start/stop recording, `/api/transcribe` converts it with ffmpeg to 16 kHz mono PCM WAV, and a localhost ASR client calls a separate resident service on port `8002`.
+- Added an isolated root `asr/.venv` and QwenCleo service scaffold. QwenCleo `0.2.1` was attempted first following its README: Python 3.12 and Torch/Torchaudio `2.5.1` CUDA `cu121` before `qwencleo-asr --no-deps`. The Torch wheel download stalled around 330 MB of 780 MB at roughly 329 kB/s and was cancelled; the isolated environment therefore has no installed Torch or QwenCleo runtime yet. No backend/global Torch, driver, Ollama model, vLLM, or fallback model was changed.
+- Hardware check: NVIDIA GeForce GTX 1650, 4096 MiB VRAM, driver `615.78.08`. Ollama was unloaded before ASR setup; no ASR VRAM measurement or simultaneous Ollama+ASR test was possible. QwenCleo is not claimed functional on this machine yet, and no official Qwen3-ASR fallback was attempted because the primary setup blocker has not been exhausted.
+- Added microphone UI states (idle, recording pulse, transcribing), permission/error handling, editable transcript insertion into the existing command box, and explicit user review. Recording never invokes `/api/interpret` automatically.
+- `/api/transcribe` validates empty/oversized input, safely converts common browser audio via argument-array ffmpeg invocation, cleans temporary files, returns a clear 503 when the local ASR service is unavailable, and is covered by mocked tests. Live empty-audio returned HTTP 400; a valid tone reached the expected HTTP 503 while ASR was unavailable.
+- Normal backend tests: `35 passed`; frontend TypeScript passed; production build passed. The microphone button is present in the running frontend and typed Jarvis remains unchanged. No real microphone recordings were available in this run, so the three requested real-audio fixtures, ASR transcript examples, planner-on-ASR evaluation, and transcription latency metrics are pending.
+- Phase 7 status is **PARTIAL**: integration foundation and safe UX are complete, but real QwenCleo inference and real microphone fixtures are blocked by the isolated Torch download/runtime setup. Work stops before Phase 8.
+
+## 2026-10-23 — Phase 6 manual workflow QA
+
+- Manual production QA tested the typed Jarvis flow with a mixed Egyptian Arabic / English onboarding command.
+- The generated diagram was visually successful: clean flowchart, process rectangles, decision diamond, Yes/No labels, Account Activation, Send Welcome Message, End, and a visible loop/back-reference. The overall result was readable and convincing.
+- Two model-semantic issues were observed: an explicit Start node was not generated (Create Account appeared as the starting ellipse), and the No branch from Verification Successful? returned to Email Verification instead of the requested Create Account.
+- These are model-semantic issues, not renderer failures, and are intentionally left for later prompt refinement/final QA. Phase 6 remains accepted.

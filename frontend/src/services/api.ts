@@ -17,6 +17,8 @@ export interface InterpretResponse {
   timings_ms: Record<string, number>;
 }
 
+export interface TranscriptionResponse { text: string; duration_ms: number; provider?: string; }
+
 export async function getHealth(): Promise<HealthResponse> {
   const response = await fetch("/api/health");
   if (!response.ok) throw new Error(`Health request failed (${response.status})`);
@@ -31,4 +33,12 @@ export async function interpretCommand(transcript: string, graph: Graph): Promis
   });
   if (!response.ok) throw new Error(`Interpret request failed (${response.status})`);
   return response.json() as Promise<InterpretResponse>;
+}
+
+export async function transcribeAudio(audio: Blob): Promise<TranscriptionResponse> {
+  const form = new FormData();
+  form.append("audio", audio, "recording.webm");
+  const response = await fetch("/api/transcribe", { method: "POST", body: form });
+  if (!response.ok) throw new Error(response.status === 503 ? "Voice transcription is unavailable. You can still type your command." : "Transcription failed");
+  return response.json() as Promise<TranscriptionResponse>;
 }

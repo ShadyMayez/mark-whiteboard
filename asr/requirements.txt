@@ -1,0 +1,9 @@
+torch==2.5.1
+torchaudio==2.5.1
+qwencleo-asr==0.2.1
+qwen-asr>=0.0.6
+numpy
+soundfile
+huggingface_hub
+fastapi
+uvicorn

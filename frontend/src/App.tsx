@@ -6,7 +6,8 @@ import "@excalidraw/excalidraw/index.css";
 import { CommandInput } from "./components/CommandInput";
 import type { Graph } from "./graph/types";
 import { mermaidRenderer } from "./graph/mermaidRenderer";
-import { getHealth, interpretCommand, type HealthResponse } from "./services/api";
+import { getHealth, interpretCommand, transcribeAudio, type HealthResponse } from "./services/api";
+import { recordAudio, stopRecording, type RecorderState } from "./services/audioRecorder";
 import "./styles.css";
 
 const BOARD_STORAGE_KEY = "jarvis-whiteboard-board-v2";
@@ -61,6 +62,7 @@ export function App() {
   const [message, setMessage] = useState(loaded.graph.title || "");
   const [clarification, setClarification] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recorderState, setRecorderState] = useState<RecorderState>("idle");
   const saveTimer = useRef<number | null>(null);
 
   useEffect(() => { getHealth().then(setHealth).catch((reason: unknown) => setHealthError(reason instanceof Error ? reason.message : "Backend unavailable")); }, []);
@@ -103,6 +105,21 @@ export function App() {
     } catch (reason: unknown) { console.error("Jarvis command failed", reason); setError("Jarvis is unavailable. Please try again."); setStatus("idle"); }
   };
 
+  const toggleRecording = async () => {
+    if (recorderState === "recording") { stopRecording(); return; }
+    if (recorderState !== "idle" || busy) return;
+    try {
+      const recording = await recordAudio(setRecorderState);
+      setRecorderState("transcribing");
+      const result = await transcribeAudio(recording);
+      setCommand(result.text);
+      setMessage("Transcript ready. Review it, then click Run Jarvis.");
+    } catch (reason: unknown) {
+      console.error("Voice transcription failed", reason);
+      setError(reason instanceof Error && reason.message.includes("Microphone") ? "Microphone access is required for voice input." : "Voice transcription is unavailable. You can still type your command.");
+    } finally { setRecorderState("idle"); }
+  };
+
   const undoAiChange = async () => {
     if (status !== "idle" || graphHistory.length === 0) return;
     const previous = graphHistory[graphHistory.length - 1];
@@ -131,6 +148,6 @@ export function App() {
     </header>
     {(error || clarification || message || busy) && <p className={error ? "error-banner" : clarification ? "clarification-banner" : "diagram-status"}>{busy ? (status === "understanding" ? "Jarvis is understanding…" : "Updating board…") : clarification ? `Jarvis needs clarification: ${clarification}` : error ?? message}</p>}
     <section className="whiteboard" aria-label="Whiteboard"><Excalidraw initialData={{ elements }} excalidrawAPI={setApi} onChange={(next) => setElements(next as ExcalidrawElement[])} /></section>
-    <CommandInput command={command} busy={busy} onChange={setCommand} onSubmit={() => void runCommand()} />
+    <CommandInput command={command} busy={busy} recorderState={recorderState} onChange={setCommand} onSubmit={() => void runCommand()} onMicToggle={() => void toggleRecording()} />
   </main>;
 }
