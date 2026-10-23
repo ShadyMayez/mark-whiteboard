@@ -51,6 +51,7 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 .whiteboard .excalidraw { width: 100%; height: 100%; }
 .active-workflow-title { position: absolute; z-index: 4; top: 12px; left: 14px; max-width: 280px; overflow: hidden; padding: 6px 10px; border: 1px solid #d9dce1; border-radius: 8px; color: #3c4043; background: rgba(255,255,255,.92); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .command-panel { position: absolute; z-index: 5; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(720px, calc(100% - 32px)); display: flex; gap: 8px; padding: 10px; border: 1px solid #d9dce1; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: 0 4px 18px rgba(32,33,36,.16); box-sizing: border-box; }
+.command-panel { flex-wrap: wrap; }
 .command-panel textarea { flex: 1; min-height: 42px; resize: vertical; border: 1px solid #c7cbd1; border-radius: 8px; padding: 9px 11px; color: #202124; background: #fff; font: inherit; font-size: 14px; outline: none; }
 .command-panel textarea:focus { border-color: #5b76d6; box-shadow: 0 0 0 2px rgba(91,118,214,.15); }
 .command-panel button { align-self: stretch; border: 0; border-radius: 8px; padding: 0 16px; color: #fff; background: #4056a1; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -59,6 +60,12 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 .command-panel .mic-button { min-width: 42px; padding: 0 10px; background: #5f6368; }
 .command-panel .mic-button.recording { background: #b3261e; animation: mic-pulse 1.1s ease-in-out infinite; }
 .command-panel .mic-button.transcribing { background: #8a5a00; }
+.auto-run-toggle { flex: 1 0 100%; color: #5f6368; font-size: 11px; }
+.auto-run-toggle input { vertical-align: middle; margin-right: 5px; }
+.transcript-banner { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 7px 20px; color: #3c4043; background: #f1f3f4; border-bottom: 1px solid #d9dce1; font-size: 12px; }
+.transcript-banner span { max-width: 48%; overflow-wrap: anywhere; }
+.last-command { padding: 5px 20px; color: #5f6368; background: #fff; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
+.voice-metrics { display: flex; gap: 16px; padding: 4px 20px; color: #5f6368; background: #fff; border-bottom: 1px solid #e5e7eb; font-size: 10px; }
 @keyframes mic-pulse { 50% { box-shadow: 0 0 0 6px rgba(179,38,30,.16); } }
 .clarification-banner { margin: 0; padding: 8px 20px; color: #7a4b00; background: #fff4d6; font-size: 12px; }
 .workflow-choices { display: inline-flex; gap: 6px; margin-left: 12px; }

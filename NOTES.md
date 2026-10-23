@@ -161,3 +161,12 @@
 - Removed the custom right-click gesture so Excalidraw owns all right-click behavior and its native context menu remains reliable.
 - New or switched boards initialize with grid mode and zen mode enabled by default.
 - Verified the first right-click menu is visible in the running browser, with no new runtime errors. Frontend TypeScript passes and the 46-test backend suite remains green.
+
+## Phase 8 — Full voice workflow pipeline
+
+- Added deterministic `backend/services/command_parser.py` and `POST /api/commands/parse`. Jarvis start markers support exact Arabic/English variants plus fuzzy matching only for the marker; end markers are exact and recognized only within the final three tokens.
+- Voice recording now shows the raw ASR transcript and parsed Jarvis command. Demo auto-run is enabled by default with an `Auto-run voice commands` toggle for transcript review mode.
+- Voice commands reuse existing routing, clarification candidates, planner, graph engine, workflow-scoped AI undo, and shared-board renderer. No always-listening wake word was added.
+- The UI records per-command ASR, planner, render, and total stop-to-diagram latency when a voice command completes, without displaying fake percentages.
+- Parser coverage includes exact and misspelled markers, Arabic/English mixing, missing markers, marker-only input, and end markers in the middle of a sentence.
+- Verification: backend `55 passed`; frontend TypeScript and production build passed; the live parser endpoint and browser UI loaded without console errors. Five-command microphone/ASR latency aggregates remain pending real recordings, while each completed command now reports its individual timings.

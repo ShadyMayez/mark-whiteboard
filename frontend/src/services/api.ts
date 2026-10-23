@@ -18,6 +18,7 @@ export interface InterpretResponse {
 }
 
 export interface TranscriptionResponse { text: string; duration_ms: number; provider?: string; }
+export interface ParsedCommandResponse { raw_transcript: string; command: string; start_found: boolean; end_found: boolean; clarification: string | null; }
 
 export interface WorkflowMetadata { id: string; title: string; summary: string; node_labels: string[]; }
 export interface WorkflowRouteResponse {
@@ -59,4 +60,12 @@ export async function transcribeAudio(audio: Blob): Promise<TranscriptionRespons
   const response = await fetch("/api/transcribe", { method: "POST", body: form });
   if (!response.ok) throw new Error(response.status === 503 ? "Voice transcription is unavailable. You can still type your command." : "Transcription failed");
   return response.json() as Promise<TranscriptionResponse>;
+}
+
+export async function parseCommand(transcript: string): Promise<ParsedCommandResponse> {
+  const response = await fetch("/api/commands/parse", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transcript }),
+  });
+  if (!response.ok) throw new Error(`Command parsing failed (${response.status})`);
+  return response.json() as Promise<ParsedCommandResponse>;
 }

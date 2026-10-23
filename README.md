@@ -1,6 +1,6 @@
 # Jarvis Voice-to-Whiteboard Demo
 
-Current status: **Renderer + multi-workflow refactor complete; ASR remains an explicit transcript-review flow**.
+Current status: **Phase 8 — Voice-controlled multi-workflow whiteboard**.
 
 This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real application now begins under `frontend/`, `backend/`, and `shared/`.
 
@@ -14,7 +14,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 
 The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, deterministic graph edits, and lightweight workflow routing. The local `qwen3.5:4b` model converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; it is used as a router fallback only when title/summary/node-label matching is uncertain. The deterministic graph engine remains the only code that mutates graphs. The frontend renders canonical graphs with Dagre into editable Excalidraw diagrams.
 
-Typed Egyptian Arabic, Arabic, and English commands now flow from the command box through `/api/interpret` into the local planner and back into the editable Excalidraw workflow. Phase 7 adds the microphone/MediaRecorder and transcript-review UI plus `/api/transcribe`; the isolated QwenCleo runtime remains blocked by the large CUDA Torch wheel download on this 4 GB GPU machine. Voice transcripts are never executed automatically, and no ASR provider is advertised as ready until the isolated Torch/CUDA gate and real microphone fixtures pass.
+Typed and spoken Egyptian Arabic, Arabic, English, and mixed-language commands flow through deterministic Jarvis command parsing, workflow routing, `/api/interpret`, and the local planner into the editable Excalidraw workflow. The microphone remains click-to-record (there is no always-listening wake word). Raw ASR transcripts and parsed commands stay visible; demo mode auto-runs parsed voice commands by default, while the review toggle preserves transcript-only behavior.
 
 ## Run the backend
 
@@ -56,6 +56,13 @@ Phase 6 demo sequence:
 4. Use Undo AI Change to step backward through graph changes while preserving manual drawings.
 
 The canonical graph and up to 20 AI history versions persist independently per workflow under workspace v4. Prompt routing first selects an existing workflow in the active session when its title, summary, or node labels clearly match; unrelated commands default to a new workflow in that session, while clarification is reserved for genuinely ambiguous existing matches.
+
+## Phase 8 voice workflow pipeline
+
+- `POST /api/commands/parse` extracts text after `Jarvis`, `جارفيس`, `جارفس`, or `جارفز` (including small ASR spelling errors) and trims only exact end markers near the transcript end: `End`, `إند`, `اند`, `انتهى`, `انتهي`, or `Finish`.
+- Missing markers fall back safely to the available transcript; marker-only input produces clarification instead of mutating a graph.
+- Voice commands route to an existing workflow, a new workflow, or clickable clarification candidates using the same deterministic routing and graph planner as typed commands.
+- Voice updates preserve manual drawings and use the same workflow-scoped AI undo as typed updates.
 
 Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
 

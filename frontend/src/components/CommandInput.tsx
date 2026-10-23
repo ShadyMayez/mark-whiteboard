@@ -2,12 +2,14 @@ interface CommandInputProps {
   command: string;
   busy: boolean;
   recorderState: "idle" | "recording" | "transcribing";
+  autoRunVoice: boolean;
+  onAutoRunVoiceChange: (enabled: boolean) => void;
   onChange: (command: string) => void;
   onSubmit: () => void;
   onMicToggle: () => void;
 }
 
-export function CommandInput({ command, busy, recorderState, onChange, onSubmit, onMicToggle }: CommandInputProps) {
+export function CommandInput({ command, busy, recorderState, autoRunVoice, onAutoRunVoiceChange, onChange, onSubmit, onMicToggle }: CommandInputProps) {
   return <form className="command-panel" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
     <textarea
       dir="auto"
@@ -23,5 +25,6 @@ export function CommandInput({ command, busy, recorderState, onChange, onSubmit,
     />
     <button className={`mic-button ${recorderState}`} type="button" aria-label={recorderState === "recording" ? "Stop recording" : "Record voice command"} disabled={busy || recorderState === "transcribing"} onClick={onMicToggle}>{recorderState === "recording" ? "⏹" : recorderState === "transcribing" ? "…" : "🎤"}</button>
     <button type="submit" disabled={busy || !command.trim()}>{busy ? "Understanding…" : "Run Jarvis"}</button>
+    <label className="auto-run-toggle"><input type="checkbox" checked={autoRunVoice} onChange={(event) => onAutoRunVoiceChange(event.target.checked)} /> Auto-run voice commands</label>
   </form>;
 }
