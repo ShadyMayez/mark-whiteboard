@@ -144,3 +144,9 @@
 - Workflows remain independently routable and retain their own graph history, while all workflows in the active session render together on one board. Dagre layouts are tagged with `workflowId` and placed in deterministic horizontal columns beside one another.
 - Added session navigation, nested workflow cards, `+ New Session`, and `+ New Workflow` within the active session. Switching sessions loads the complete session board; workflow selection controls command routing and workflow-scoped AI undo.
 - Manual Excalidraw elements are preserved at session-board scope, and clearing a workflow removes only that workflow's managed elements. Browser reload of the migrated session loads cleanly with no runtime errors.
+
+## 2026-10-23 — Shared-board layout and navigation polish
+
+- Namespaced generated element IDs and binding references by workflow (`jv-<workflowId>-...`) so workflows cannot collide or render on top of one another. Each generated workflow is grouped with a workflow-specific `groupIds` value, allowing the complete diagram to be selected and moved as one unit.
+- Side-by-side columns now use deterministic spacing and the combined session scene is fit to the viewport after generation, so a newly generated workflow appears beside the existing one and remains discoverable when zoomed out.
+- Added right-mouse drag hand behavior: pressing the right mouse button over the whiteboard temporarily activates the hand tool, suppresses the context menu, and restores selection after release.
