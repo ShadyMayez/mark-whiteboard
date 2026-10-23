@@ -1,6 +1,6 @@
 # Jarvis Voice-to-Whiteboard Demo
 
-Current status: **Phase 5 — Local AI graph planning validated**.
+Current status: **Phase 6 — Typed Jarvis-to-whiteboard working**.
 
 This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real application now begins under `frontend/`, `backend/`, and `shared/`.
 
@@ -14,7 +14,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 
 The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, and deterministic graph edits. The local `qwen3.5:4b` model now converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; the deterministic graph engine remains the only code that mutates graphs. The frontend remains responsible for rendering canonical graphs into editable Excalidraw diagrams.
 
-The AI is not connected to the frontend yet. Voice input, microphone capture, and ASR are not implemented.
+Typed Egyptian Arabic, Arabic, and English commands now flow from the command box through `/api/interpret` into the local planner and back into the editable Excalidraw workflow. Voice input, microphone capture, and ASR are not implemented yet.
 
 ## Run the backend
 
@@ -47,6 +47,15 @@ backend/.venv/bin/python backend/eval/run_eval.py
 ```
 
 The Phase 5 structural evaluation passed 21 of 23 cases (91.3%).
+
+Phase 6 demo sequence:
+
+1. Type the User Onboarding creation command and click Run Jarvis.
+2. Type the Customer Profile insertion command; the existing workflow updates.
+3. Type the Failed-profile loop command; the labeled back edge appears.
+4. Use Undo AI Change to step backward through graph changes while preserving manual drawings.
+
+The canonical graph and up to 20 AI history versions persist under `jarvis-whiteboard-board-v2`. Existing `jarvis-whiteboard-board-v1` Excalidraw-only storage is migrated without losing manual elements.
 
 Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
 

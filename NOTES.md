@@ -85,3 +85,14 @@
 - Live API chaining passed: insert Create Customer Profile, add its Failed back edge, then rename Welcome Message while preserving node ID `n6`. The final rename also passed through the Vite `/api` proxy.
 - Normal backend tests do not contact Ollama: 32 tests passed. Direct and proxied health/graph endpoints passed, and frontend TypeScript/production build remained healthy.
 - The frontend is not connected to AI, and microphone/ASR/voice behavior remains unimplemented. Work stopped before Phase 6.
+
+## 2026-10-23 — Phase 6 typed Jarvis whiteboard
+
+- Added canonical frontend `Graph` state alongside visual Excalidraw elements. The application now sends the current graph with every typed command to `/api/interpret` and renders the returned graph only after Mermaid conversion succeeds.
+- Added `CommandInput` with Arabic/English `dir="auto"` support, Enter-to-run, Shift+Enter newline behavior, disabled duplicate submission while Qwen is running, and visible understanding/rendering states.
+- Added versioned `jarvis-whiteboard-board-v2` persistence containing `{ graph, graphHistory, elements }`. History is capped at 20 graph versions. Existing v1 Excalidraw-only storage migrates to v2 with an empty graph and preserved manual elements; corrupt storage starts safely empty.
+- Added separate **Undo AI Change** behavior. It restores graph history with `captureUpdate: NEVER` and replaces only Jarvis-managed elements, preserving manual Excalidraw content. Normal Excalidraw Undo/Redo remains separate.
+- Clarification, rejection, renderer errors, and network failures leave the graph and canvas unchanged. Successful commands clear the input and show the backend summary. Clear Board clears graph, graph history, Jarvis elements, manual saved elements, and v2 storage after confirmation.
+- Browser integration evidence passed on the running app: fresh board creation, Customer Profile insertion, Failed loop, AI undo, and reload restored the User Onboarding title/canonical graph and enabled history. The frontend no longer exposes Generate Demo Diagram in the normal UI.
+- Phase 6 quality: backend pytest `32 passed`; frontend TypeScript check passed; production Vite build passed. Phase 5 live metrics remain 21/23 (91.3%).
+- Voice input, microphone, ASR, audio endpoints, and Jarvis/End speech parsing were not added. Work stopped before Phase 7.

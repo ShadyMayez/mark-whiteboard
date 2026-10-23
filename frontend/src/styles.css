@@ -1,15 +1,17 @@
 :root { font-family: system-ui, sans-serif; color: #202124; background: #f7f7f8; }
 html, body, #root { width: 100%; height: 100%; margin: 0; }
 .app-shell { width: 100%; height: 100%; display: flex; flex-direction: column; background: #f7f7f8; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid #d9dce1; background: #fff; box-sizing: border-box; }
-.brand { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid #d9dce1; background: #fff; box-sizing: border-box; }
+.brand { display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 1; }
 .brand h1 { margin: 0; font-size: 20px; line-height: 1; }
 .brand span { color: #5f6368; font-size: 14px; white-space: nowrap; }
+.brand small { color: #3c4043; font-size: 12px; border-left: 1px solid #d9dce1; padding-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
 .backend-status { display: inline-flex; align-items: center; gap: 8px; color: #5f6368; font-size: 13px; white-space: nowrap; }
 .backend-status strong { font-weight: 600; }
 .history-controls { display: inline-flex; gap: 6px; }
-.history-controls button { width: 30px; height: 30px; border: 1px solid #c7cbd1; border-radius: 6px; padding: 0; color: #3c4043; background: #fff; font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.history-controls button { height: 30px; min-width: 30px; border: 1px solid #c7cbd1; border-radius: 6px; padding: 0 5px; color: #3c4043; background: #fff; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 .history-controls button:hover { background: #f1f3f4; }
+.history-controls button:disabled { opacity: .45; cursor: not-allowed; }
 .generate-diagram, .clear-board { border: 1px solid #c7cbd1; border-radius: 6px; padding: 6px 10px; color: #3c4043; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
 .generate-diagram:hover, .clear-board:hover { background: #f1f3f4; }
 .clear-board { border: 1px solid #c7cbd1; border-radius: 6px; padding: 6px 10px; color: #3c4043; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
@@ -20,3 +22,11 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 .diagram-status { margin: 0; padding: 8px 20px; color: #3c4043; background: #eef5ff; font-size: 12px; }
 .whiteboard { flex: 1; min-height: 0; position: relative; }
 .whiteboard .excalidraw { width: 100%; height: 100%; }
+.command-panel { position: absolute; z-index: 5; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(720px, calc(100% - 32px)); display: flex; gap: 8px; padding: 10px; border: 1px solid #d9dce1; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: 0 4px 18px rgba(32,33,36,.16); box-sizing: border-box; }
+.command-panel textarea { flex: 1; min-height: 42px; resize: vertical; border: 1px solid #c7cbd1; border-radius: 8px; padding: 9px 11px; color: #202124; background: #fff; font: inherit; font-size: 14px; outline: none; }
+.command-panel textarea:focus { border-color: #5b76d6; box-shadow: 0 0 0 2px rgba(91,118,214,.15); }
+.command-panel button { align-self: stretch; border: 0; border-radius: 8px; padding: 0 16px; color: #fff; background: #4056a1; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.command-panel button:hover { background: #33478d; }
+.command-panel button:disabled { opacity: .55; cursor: not-allowed; }
+.clarification-banner { margin: 0; padding: 8px 20px; color: #7a4b00; background: #fff4d6; font-size: 12px; }
+@media (max-width: 760px) { .topbar { gap: 8px; padding: 0 10px; } .brand span, .backend-status span:first-child { display: none; } .brand small { max-width: 100px; } .clear-board { padding: 6px; } }
