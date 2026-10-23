@@ -7,7 +7,7 @@ from difflib import SequenceMatcher
 
 
 START_MARKERS = ("jarvis", "جارفيس", "جارفس", "جارفز")
-END_MARKERS = ("end", "إند", "اند", "انتهى", "انتهي", "finish")
+END_MARKERS = ("end", "إند", "اند", "انتهى", "انتهي", "finish", "stop")
 _TOKEN_RE = re.compile(r"[^\w\u0600-\u06ff]+", re.UNICODE)
 
 
@@ -53,6 +53,8 @@ def parse_command(transcript: str) -> ParsedCommand:
     content_start = (start_index + 1) if start_index is not None else 0
     end_index = next((index for index in range(len(normalized_words) - 1, max(-1, len(normalized_words) - 4), -1) if _is_end_marker(normalized_words[index])), None)
     end_found = end_index is not None and end_index >= content_start
+    if end_found and end_index and _is_start_marker(normalized_words[end_index - 1]):
+        end_index -= 1
 
     # Reconstruct from normalized tokens so punctuation and filler around
     # markers cannot leak into the planner, while preserving Arabic/English.

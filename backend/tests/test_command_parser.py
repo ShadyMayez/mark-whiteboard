@@ -44,6 +44,12 @@ def test_finish_and_arabic_end_variants():
     assert parse_command("Jarvis ضيف مراجعة انتهي").command == "ضيف مراجعة"
 
 
+def test_repeated_jarvis_stop_phrase():
+    result = parse_command("Jarvis بعد verification ضيف OTP Check Jarvis stop")
+    assert result.command == "بعد verification ضيف otp check"
+    assert result.start_found and result.end_found
+
+
 def test_unsafe_natural_end_words_are_not_markers():
     assert parse_command("Jarvis add and review finished").command == "add and review finished"
 

@@ -166,7 +166,14 @@
 
 - Added deterministic `backend/services/command_parser.py` and `POST /api/commands/parse`. Jarvis start markers support exact Arabic/English variants plus fuzzy matching only for the marker; end markers are exact and recognized only within the final three tokens.
 - Voice recording now shows the raw ASR transcript and parsed Jarvis command. Demo auto-run is enabled by default with an `Auto-run voice commands` toggle for transcript review mode.
-- Voice commands reuse existing routing, clarification candidates, planner, graph engine, workflow-scoped AI undo, and shared-board renderer. No always-listening wake word was added.
+- Voice commands reuse existing routing, clarification candidates, planner, graph engine, workflow-scoped AI undo, and shared-board renderer.
 - The UI records per-command ASR, planner, render, and total stop-to-diagram latency when a voice command completes, without displaying fake percentages.
 - Parser coverage includes exact and misspelled markers, Arabic/English mixing, missing markers, marker-only input, and end markers in the middle of a sentence.
-- Verification: backend `55 passed`; frontend TypeScript and production build passed; the live parser endpoint and browser UI loaded without console errors. Five-command microphone/ASR latency aggregates remain pending real recordings, while each completed command now reports its individual timings.
+- Verification: backend `57 passed`; frontend TypeScript and production build passed; the live parser endpoint and browser UI loaded without console errors. Five-command microphone/ASR latency aggregates remain pending real recordings, while each completed command now reports its individual timings.
+
+## Phase 8.1 — Persistent Jarvis wake listening
+
+- Added an explicit always-listening control. After browser microphone permission, MediaRecorder captures continuous, independently decodable four-second chunks while local ASR checks for the Jarvis marker.
+- `Jarvis` activates command capture. `Jarvis End` and `Jarvis Stop` terminate the accumulated command, which then enters the same routing/planning pipeline; listening automatically rearms afterward.
+- Added an always-visible microphone status bar: off, starting, listening for Jarvis, command active, processing, or unavailable. Active listening uses a pulsing indicator and never silently claims microphone availability.
+- The in-app browser used for automated inspection does not expose MediaRecorder, so it correctly shows the unsupported-browser error if enabled. Full wake-word audio validation requires Chrome/Edge or another browser exposing `getUserMedia` and MediaRecorder.

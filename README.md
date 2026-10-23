@@ -14,7 +14,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 
 The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, deterministic graph edits, and lightweight workflow routing. The local `qwen3.5:4b` model converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; it is used as a router fallback only when title/summary/node-label matching is uncertain. The deterministic graph engine remains the only code that mutates graphs. The frontend renders canonical graphs with Dagre into editable Excalidraw diagrams.
 
-Typed and spoken Egyptian Arabic, Arabic, English, and mixed-language commands flow through deterministic Jarvis command parsing, workflow routing, `/api/interpret`, and the local planner into the editable Excalidraw workflow. The microphone remains click-to-record (there is no always-listening wake word). Raw ASR transcripts and parsed commands stay visible; demo mode auto-runs parsed voice commands by default, while the review toggle preserves transcript-only behavior.
+Typed and spoken Egyptian Arabic, Arabic, English, and mixed-language commands flow through deterministic Jarvis command parsing, workflow routing, `/api/interpret`, and the local planner into the editable Excalidraw workflow. In a browser with MediaRecorder support, the user can explicitly enable persistent Jarvis listening after granting microphone permission. Saying `Jarvis` starts a command; `Jarvis End` or `Jarvis Stop` completes and runs it. Raw ASR transcripts and parsed commands stay visible, and click-to-record remains available when persistent listening is off.
 
 ## Run the backend
 
@@ -63,6 +63,7 @@ The canonical graph and up to 20 AI history versions persist independently per w
 - Missing markers fall back safely to the available transcript; marker-only input produces clarification instead of mutating a graph.
 - Voice commands route to an existing workflow, a new workflow, or clickable clarification candidates using the same deterministic routing and graph planner as typed commands.
 - Voice updates preserve manual drawings and use the same workflow-scoped AI undo as typed updates.
+- `Enable always-listening Jarvis` keeps the microphone armed in independently decodable four-second segments and sends them only to the local ASR endpoint. A pulsing status bar distinguishes listening, active-command, processing, and unavailable states.
 
 Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
 

@@ -66,6 +66,17 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 .transcript-banner span { max-width: 48%; overflow-wrap: anywhere; }
 .last-command { padding: 5px 20px; color: #5f6368; background: #fff; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
 .voice-metrics { display: flex; gap: 16px; padding: 4px 20px; color: #5f6368; background: #fff; border-bottom: 1px solid #e5e7eb; font-size: 10px; }
+.command-panel .wake-toggle { flex: 1 0 100%; min-height: 30px; padding: 6px 10px; color: #4056a1; background: #eef3ff; border: 1px solid #b8c5ef; font-size: 11px; }
+.command-panel .wake-toggle:hover { background: #e2e9ff; }
+.command-panel .wake-toggle.armed, .command-panel .wake-toggle.command, .command-panel .wake-toggle.processing { color: #fff; background: #137333; border-color: #137333; }
+.wake-indicator { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 30px; padding: 4px 16px; color: #5f6368; background: #fff; border-bottom: 1px solid #d9dce1; box-sizing: border-box; font-size: 12px; }
+.wake-indicator.armed { color: #137333; background: #e8f5ec; }
+.wake-indicator.command { color: #8a3b00; background: #fff0df; }
+.wake-indicator.processing, .wake-indicator.starting { color: #4056a1; background: #eef3ff; }
+.wake-indicator.error { color: #b3261e; background: #fce8e6; }
+.wake-mic { font-size: 15px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: listening-pulse 1.1s ease-in-out infinite; }
+@keyframes listening-pulse { 50% { opacity: .25; transform: scale(.75); } }
 @keyframes mic-pulse { 50% { box-shadow: 0 0 0 6px rgba(179,38,30,.16); } }
 .clarification-banner { margin: 0; padding: 8px 20px; color: #7a4b00; background: #fff4d6; font-size: 12px; }
 .workflow-choices { display: inline-flex; gap: 6px; margin-left: 12px; }

@@ -8,6 +8,7 @@ import type { Graph } from "./graph/types";
 import { dagreRenderer } from "./graph/dagreRenderer";
 import { getHealth, interpretCommand, parseCommand, routeWorkflow, transcribeAudio, type HealthResponse } from "./services/api";
 import { recordAudio, stopRecording, type RecorderState } from "./services/audioRecorder";
+import { startWakeListener, type WakeListener } from "./services/wakeListener";
 import { emptyGraph, loadWorkspace, MAX_HISTORY, newSession, newWorkflow, summarizeGraph, WORKSPACE_STORAGE_KEY, type Session, type Workflow, type Workspace } from "./workspace";
 import "./styles.css";
 
@@ -30,6 +31,7 @@ function elementBounds(elements: readonly ExcalidrawElement[]) {
   return elements.reduce((bounds, element) => ({ left: Math.min(bounds.left, element.x), right: Math.max(bounds.right, element.x + element.width) }), { left: Infinity, right: -Infinity });
 }
 const defaultExcalidrawAppState = { gridModeEnabled: true, zenModeEnabled: true } as const;
+type WakeStatus = "off" | "starting" | "armed" | "command" | "processing" | "error";
 
 async function renderSession(session: Session, workflows = session.workflows): Promise<ExcalidrawElement[]> {
   const manual = session.boardElements.filter((element) => element.customData?.jarvis !== true && !element.isDeleted);
@@ -60,6 +62,7 @@ export function App() {
   const [parsedTranscript, setParsedTranscript] = useState("");
   const [autoRunVoice, setAutoRunVoice] = useState(true);
   const [voiceMetrics, setVoiceMetrics] = useState<{ asrMs: number; plannerMs?: number; renderMs?: number; totalMs?: number } | null>(null);
+  const [wakeStatus, setWakeStatus] = useState<WakeStatus>("off");
   const [clarification, setClarification] = useState<string | null>(null);
   const [routeCandidates, setRouteCandidates] = useState<string[]>([]);
   const [pendingTranscript, setPendingTranscript] = useState<string | null>(null);
@@ -68,6 +71,12 @@ export function App() {
   const [recorderState, setRecorderState] = useState<RecorderState>("idle");
   const saveTimer = useRef<number | null>(null);
   const voicePipelineStartedAt = useRef<number | null>(null);
+  const wakeListener = useRef<WakeListener | null>(null);
+  const wakeCommandActive = useRef(false);
+  const wakeCommandParts = useRef<string[]>([]);
+  const wakeSubmitting = useRef(false);
+  const wakeAsrMs = useRef(0);
+  const runCommandRef = useRef<(command: string) => Promise<void>>(async () => undefined);
   const upgradedSessionIds = useRef(new Set<string>());
   const activeSession = useMemo(() => workspace.sessions.find((item) => item.id === workspace.activeSessionId) ?? null, [workspace]);
   const activeWorkflow = useMemo(() => activeSession?.workflows.find((item) => item.id === workspace.activeWorkflowId) ?? activeSession?.workflows[0] ?? null, [activeSession, workspace.activeWorkflowId]);
@@ -152,6 +161,60 @@ export function App() {
       setVoiceStage((current) => current && applied ? "done" : null);
     } catch (reason: unknown) { console.error("Jarvis command failed", reason); setError("Jarvis is unavailable. Please try again."); setStatus("idle"); }
   };
+  runCommandRef.current = runCommand;
+
+  const disableWakeListening = () => {
+    wakeListener.current?.stop(); wakeListener.current = null;
+    wakeCommandActive.current = false; wakeCommandParts.current = []; wakeSubmitting.current = false;
+    setWakeStatus("off");
+  };
+
+  const toggleWakeListening = async () => {
+    if (wakeListener.current) { disableWakeListening(); return; }
+    setWakeStatus("starting"); setError(null);
+    try {
+      wakeListener.current = await startWakeListener(async (audio) => {
+        if (wakeSubmitting.current) return;
+        try {
+          const result = await transcribeAudio(audio, true);
+          if (!result.text.trim()) return;
+          const single = await parseCommand(result.text);
+          if (!wakeCommandActive.current && !single.start_found) return;
+          if (!wakeCommandActive.current) {
+            wakeCommandActive.current = true; wakeCommandParts.current = []; wakeAsrMs.current = 0;
+            voicePipelineStartedAt.current = performance.now(); setWakeStatus("command");
+          }
+          wakeAsrMs.current += result.duration_ms;
+          wakeCommandParts.current.push(result.text);
+          const combined = wakeCommandParts.current.join(" ");
+          const parsed = await parseCommand(combined);
+          setRawTranscript(combined); setParsedTranscript(parsed.command); setCommand(parsed.command);
+          if (!parsed.end_found) return;
+          if (!parsed.command) {
+            setClarification("I didn't catch a command.");
+            wakeCommandActive.current = false; wakeCommandParts.current = []; setWakeStatus("armed"); return;
+          }
+          wakeSubmitting.current = true; wakeCommandActive.current = false; wakeCommandParts.current = [];
+          setVoiceMetrics({ asrMs: wakeAsrMs.current }); setWakeStatus("processing"); setVoiceStage("understanding");
+          await runCommandRef.current(parsed.command);
+          wakeSubmitting.current = false; setWakeStatus("armed");
+        } catch (reason) {
+          console.error("Wake-listener transcription failed", reason);
+          wakeListener.current?.stop(); wakeListener.current = null;
+          setWakeStatus("error"); setError("Jarvis listening lost the ASR service. Typed commands still work.");
+        }
+      }, (reason) => {
+        console.error("Wake listener failed", reason); wakeListener.current?.stop(); wakeListener.current = null; setWakeStatus("error");
+        setError(reason instanceof Error ? reason.message : "Jarvis listening stopped unexpectedly.");
+      });
+      setWakeStatus("armed");
+    } catch (reason) {
+      console.error("Unable to enable Jarvis listening", reason); wakeListener.current?.stop(); wakeListener.current = null; setWakeStatus("error");
+      setError(reason instanceof Error ? reason.message : "Microphone access is required for always-listening mode.");
+    }
+  };
+
+  useEffect(() => () => wakeListener.current?.stop(), []);
 
   const chooseWorkflow = async (workflowId: string) => { const target = activeSession?.workflows.find((item) => item.id === workflowId); if (!target || !pendingTranscript) return; setWorkspace((current) => ({ ...current, activeWorkflowId: workflowId })); setStatus("understanding"); setVoiceStage((current) => current ? "understanding" : null); setClarification(null); setRouteCandidates([]); try { const applied = await executeCommand(pendingTranscript, target); setVoiceStage((current) => current && applied ? "done" : null); } catch (reason) { console.error(reason); setError("Jarvis is unavailable. Please try again."); setStatus("idle"); } };
   const toggleRecording = async () => {
@@ -188,13 +251,15 @@ export function App() {
   const triggerHistory = (testId: "button-undo" | "button-redo") => document.querySelector<HTMLButtonElement>(`.excalidraw [data-testid="${testId}"]`)?.click();
   const backendStatus = health ? "Connected" : healthError ? "Disconnected" : "Checking…"; const busy = status !== "idle";
   const stageLabel = voiceStage === "listening" ? "Listening…" : voiceStage === "transcribing" ? "Transcribing…" : voiceStage === "understanding" ? "Understanding…" : voiceStage === "choosing" ? "Choosing workflow…" : voiceStage === "updating" ? "Updating workflow…" : voiceStage === "done" ? "Done" : null;
+  const wakeLabel = wakeStatus === "starting" ? "Starting microphone…" : wakeStatus === "armed" ? "Listening for Jarvis" : wakeStatus === "command" ? "Command active — say Jarvis End or Jarvis Stop" : wakeStatus === "processing" ? "Processing Jarvis command…" : wakeStatus === "error" ? "Jarvis listening unavailable" : "Jarvis listening is off";
 
   return <main className="app-shell"><header className="topbar"><div className="brand"><h1>Jarvis</h1><span>Voice-to-Whiteboard Demo</span>{activeSession && <small>{activeSession.title}</small>}</div><div className="backend-status" aria-label={`Backend ${backendStatus}`}><span>Backend</span><span className={`status-dot ${health ? "connected" : healthError ? "disconnected" : "checking"}`} /><strong className={health ? "connected" : healthError ? "disconnected" : "checking"}>{backendStatus}</strong></div><div className="history-controls"><button type="button" aria-label="Undo AI Change" disabled={!activeWorkflow?.graphHistory.length || busy} onClick={() => void undoAiChange()}>↶ <span>AI</span></button><button type="button" aria-label="Undo" onClick={() => triggerHistory("button-undo")}>↶</button><button type="button" aria-label="Redo" onClick={() => triggerHistory("button-redo")}>↷</button></div><button className="clear-board" type="button" disabled={!activeWorkflow} onClick={clearWorkflow}>Clear Workflow</button></header>
+    <div className={`wake-indicator ${wakeStatus}`} role="status" aria-live="polite"><span className="wake-mic">🎤</span><strong>{wakeLabel}</strong>{wakeStatus !== "off" && wakeStatus !== "error" && <span className="live-dot" />}</div>
     {(error || clarification || message || busy || stageLabel) && <div className={error ? "error-banner" : clarification ? "clarification-banner" : "diagram-status"}><span>{error ?? clarification ?? stageLabel ?? (busy ? (status === "understanding" ? "Jarvis is routing and understanding…" : "Updating workflow…") : message)}</span>{clarification && routeCandidates.length > 0 && <div className="workflow-choices">{routeCandidates.map((id) => { const item = activeSession?.workflows.find((workflow) => workflow.id === id); return item ? <button key={id} onClick={() => void chooseWorkflow(id)}>{item.title}</button> : null; })}</div>}</div>}
     {rawTranscript && <div className="transcript-banner"><span><strong>You said:</strong> {rawTranscript}</span>{parsedTranscript && <span><strong>Jarvis command:</strong> {parsedTranscript}</span>}</div>}
     {lastCommand && <div className="last-command"><strong>Last command:</strong> {lastCommand}</div>}
     {voiceMetrics && <div className="voice-metrics"><span>ASR {Math.round(voiceMetrics.asrMs)} ms</span>{voiceMetrics.plannerMs !== undefined && <span>Planner {Math.round(voiceMetrics.plannerMs)} ms</span>}{voiceMetrics.renderMs !== undefined && <span>Render {Math.round(voiceMetrics.renderMs)} ms</span>}{voiceMetrics.totalMs !== undefined && <span>Total {Math.round(voiceMetrics.totalMs)} ms</span>}</div>}
     <div className="workspace-layout"><aside className="workflow-sidebar" aria-label="Sessions"><div className="sidebar-heading"><strong>Sessions</strong><span>{workspace.sessions.length}</span></div><div className="session-list">{workspace.sessions.map((session) => <div className="session-row" key={session.id}><button className={`session-card ${session.id === workspace.activeSessionId ? "active" : ""}`} onClick={() => switchSession(session)}><strong>{session.title}</strong><small>{session.workflows.length} workflows</small></button><button className="card-menu" aria-label={`Session menu for ${session.title}`} onClick={(event) => { event.stopPropagation(); deleteSession(session.id); }}>⋮</button></div>)}</div>{activeSession && <><div className="sidebar-subheading">Workflows in this session</div><div className="workflow-list">{activeSession.workflows.map((workflow) => <div className="workflow-row" key={workflow.id}><button className={`workflow-card ${workflow.id === workspace.activeWorkflowId && !creatingNew ? "active" : ""}`} onClick={() => switchWorkflow(workflow.id)}><strong>{workflow.title}</strong><span>{workflow.summary}</span><small>{workflow.graph.nodes.length} nodes</small></button><button className="card-menu" aria-label={`Workflow menu for ${workflow.title}`} onClick={(event) => { event.stopPropagation(); deleteWorkflow(workflow.id); }}>⋮</button></div>)}</div><button className={`new-workflow ${creatingNew ? "active" : ""}`} onClick={beginNewWorkflow}>+ New Workflow</button></>}<button className="new-session" onClick={beginNewSession}>+ New Session</button></aside>
       <section className="whiteboard" aria-label="Whiteboard"><div className="active-workflow-title">{creatingNew ? "New workflow in session" : activeSession ? `${activeSession.title} · ${activeSession.workflows.length} workflows` : "No session yet"}</div><Excalidraw key={creatingNew ? `new-${activeSession?.id ?? "session"}` : activeSession?.id ?? "empty"} initialData={{ elements: activeSession?.boardElements ?? [], appState: defaultExcalidrawAppState }} excalidrawAPI={setApi} onChange={(next) => { if (activeSession) setSessionBoardElements(activeSession.id, next as ExcalidrawElement[]); }} /></section></div>
-    <CommandInput command={command} busy={busy} recorderState={recorderState} autoRunVoice={autoRunVoice} onAutoRunVoiceChange={setAutoRunVoice} onChange={setCommand} onSubmit={() => void runCommand()} onMicToggle={() => void toggleRecording()} /></main>;
+    <CommandInput command={command} busy={busy} recorderState={recorderState} autoRunVoice={autoRunVoice} wakeStatus={wakeStatus} onWakeToggle={() => void toggleWakeListening()} onAutoRunVoiceChange={setAutoRunVoice} onChange={setCommand} onSubmit={() => void runCommand()} onMicToggle={() => void toggleRecording()} /></main>;
 }
