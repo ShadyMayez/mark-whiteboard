@@ -48,6 +48,10 @@ export function App() {
     api?.updateScene({ elements: [] });
   };
 
+  const triggerHistory = (testId: "button-undo" | "button-redo") => {
+    document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)?.click();
+  };
+
   return <main className="app-shell">
     <header className="topbar">
       <div className="brand">
@@ -58,6 +62,10 @@ export function App() {
         <span>Backend</span>
         <span className={`status-dot ${statusClass}`} aria-hidden="true" />
         <strong className={statusClass}>{status}</strong>
+      </div>
+      <div className="history-controls" aria-label="History controls">
+        <button type="button" onClick={() => triggerHistory("button-undo")}>Undo</button>
+        <button type="button" onClick={() => triggerHistory("button-redo")}>Redo</button>
       </div>
       <button className="clear-board" type="button" onClick={clearBoard}>Clear Board</button>
     </header>

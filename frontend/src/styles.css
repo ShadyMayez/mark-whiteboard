@@ -7,6 +7,9 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 .brand span { color: #5f6368; font-size: 14px; white-space: nowrap; }
 .backend-status { display: inline-flex; align-items: center; gap: 8px; color: #5f6368; font-size: 13px; white-space: nowrap; }
 .backend-status strong { font-weight: 600; }
+.history-controls { display: inline-flex; gap: 6px; }
+.history-controls button { border: 1px solid #c7cbd1; border-radius: 6px; padding: 6px 10px; color: #3c4043; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.history-controls button:hover { background: #f1f3f4; }
 .clear-board { border: 1px solid #c7cbd1; border-radius: 6px; padding: 6px 10px; color: #3c4043; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
 .clear-board:hover { background: #f1f3f4; }
 .connected { color: #137333; }.disconnected, .error-banner { color: #b3261e; }.checking { color: #8a5a00; }
