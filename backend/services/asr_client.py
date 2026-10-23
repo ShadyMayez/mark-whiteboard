@@ -25,7 +25,7 @@ class ASRClient:
         request = urllib.request.Request(f"{self.base_url}/transcribe", data=data, headers={"Content-Type": "audio/wav"})
         started = time.perf_counter()
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(request, timeout=300) as response:
                 payload = json.load(response)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise ASRUnavailable("Voice transcription is unavailable") from exc

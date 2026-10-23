@@ -3,6 +3,10 @@ node_modules/
 dist/
 .venv/
 __pycache__/
+.cache/
+models/
+_references/qwen-asr-c/qwen_asr
+_references/qwen-asr-c/*.o
 .env
 *.pyc
 *.tsbuildinfo

@@ -109,10 +109,12 @@ export function App() {
     if (recorderState === "recording") { stopRecording(); return; }
     if (recorderState !== "idle" || busy) return;
     try {
+      setError(null);
       const recording = await recordAudio(setRecorderState);
       setRecorderState("transcribing");
       const result = await transcribeAudio(recording);
       setCommand(result.text);
+      setError(null);
       setMessage("Transcript ready. Review it, then click Run Jarvis.");
     } catch (reason: unknown) {
       console.error("Voice transcription failed", reason);
