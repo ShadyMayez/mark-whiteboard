@@ -1,5 +1,9 @@
 # Shared schema boundary
 
-This directory will later contain the schema/type-generation boundary between Python canonical data models and frontend TypeScript types.
+Python/Pydantic is the canonical graph schema. Regenerate the checked-in JSON Schema and frontend TypeScript types with:
 
-For Phase 1 it intentionally contains no graph or future application types. When graph models exist, Python/Pydantic will be the source of truth and TypeScript types will be generated.
+```bash
+backend/.venv/bin/python shared/generate_schema.py
+```
+
+This writes `shared/graph.schema.json` and `frontend/src/graph/types.ts`. No global package installation is required.

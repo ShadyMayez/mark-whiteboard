@@ -1,5 +1,5 @@
-// TODO: generate these types from the backend Pydantic Graph schema once that
-// schema exists. They are frontend-owned only for the Phase 3 renderer.
+// AUTO-GENERATED. DO NOT EDIT DIRECTLY.
+// Source: backend/models/graph.py via shared/generate_schema.py
 export type NodeType = "start" | "process" | "decision" | "end";
 
 export interface GraphNode {
@@ -20,4 +20,6 @@ export interface Graph {
   title: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  next_node: number;
+  next_edge: number;
 }

@@ -3,6 +3,8 @@ import type { Graph } from "./types";
 export const demoGraph: Graph = {
   version: 1,
   title: "User Onboarding",
+  next_node: 8,
+  next_edge: 8,
   nodes: [
     { id: "start", type: "start", label: "Start" },
     { id: "user_creation", type: "process", label: "User Creation" },

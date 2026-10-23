@@ -1,6 +1,6 @@
 # Jarvis Voice-to-Whiteboard Demo
 
-Current status: **Phase 3 — deterministic graph rendering**.
+Current status: **Phase 4 — deterministic backend graph engine**.
 
 This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real application now begins under `frontend/`, `backend/`, and `shared/`.
 
@@ -12,7 +12,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 - `spikes/` — disposable Phase 0 validation code
 - `_references/` — ignored upstream source checkouts
 
-The production frontend embeds Excalidraw for manual editing and can render a hard-coded canonical Graph into an editable onboarding flowchart. There is still no LLM interpretation, voice input, or ASR.
+The Python backend now owns canonical graph meaning, validation, reference resolution, ID creation, and deterministic graph edits. The frontend remains responsible for rendering canonical graphs into editable Excalidraw diagrams. There is still no LLM interpretation, voice input, or ASR.
 
 ## Run the backend
 
@@ -35,6 +35,14 @@ The frontend calls `/api/health`; Vite proxies that path to `http://127.0.0.1:80
 The manual board is persisted in browser localStorage under `jarvis-whiteboard-board-v1`. Changes are saved with a short debounce, and the top-bar Clear Board action requires confirmation before removing the saved scene.
 
 Use Generate Demo Diagram to render the deterministic User Onboarding graph. Regeneration replaces only Jarvis-managed elements and preserves manual elements. Manual repositioning of generated nodes may be reset by a later regeneration.
+
+The deterministic backend endpoint `POST /api/graph/apply` accepts a graph and a batch of high-level operations. The batch is atomic: any failed operation returns the original graph unchanged.
+
+Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
+
+```bash
+backend/.venv/bin/python shared/generate_schema.py
+```
 
 For the remaining manual interaction check, draw a rectangle, press Ctrl+Z, then press Ctrl+Shift+Z (or use the Excalidraw Undo and Redo buttons) and confirm the rectangle disappears and returns.
 

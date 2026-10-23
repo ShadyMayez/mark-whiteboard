@@ -57,3 +57,18 @@
 - Reload passed with both the manual rectangle and 23 Jarvis elements restored from the existing board storage. Invalid graph input was rejected before rendering and left the existing scene untouched.
 - Generated content is scrolled into view after rendering. Manual repositioning of Jarvis-managed nodes may be reset on regeneration.
 - Frontend TypeScript and production build pass; backend tests remain green. No Phase 4 or AI functionality was added.
+
+## 2026-10-23 — Phase 4 backend graph engine
+
+- Python/Pydantic is now the canonical Graph authority. Models contain meaning only: nodes, edges, labels, types, version, title, and monotonic `next_node` / `next_edge` counters.
+- Backend-created IDs use `n1`, `n2`, … and `e1`, `e2`, …; deleted IDs are never reused. Operation-created labels are whitespace-normalized and deterministically truncated to 40 characters.
+- Added structured hard-error validation and non-blocking warnings for reachability and incomplete decision branches. Graphs are capped at 25 nodes.
+- Reference matching order is exact ID, exact normalized label, then deterministic fuzzy matching. Normalization lowercases English, removes punctuation/Arabic diacritics, normalizes Arabic letter variants, and applies the small `backend/data/transliteration.json` map without changing stored labels.
+- Fuzzy resolution uses a `0.60` threshold and a `0.08` ambiguity margin. Close candidates return `ambiguous` rather than being guessed.
+- Implemented `add_step`, `insert_between`, `connect`, `disconnect`, `rename`, `remove`, and `set_edge_label`. Batches operate on a deep copy and return the original graph unchanged if any operation or final validation fails.
+- `remove` with reconnection creates all deterministic predecessor/successor combinations while avoiding duplicates. Existing edge labels are preserved where a deterministic splice/reconnect permits it.
+- Back edges are derived using DFS and never stored as a special edge type. The onboarding `No` edge and the prepared `Failed` profile loop are detected.
+- Added `POST /api/graph/apply`; direct FastAPI and Vite-proxy calls both returned an applied graph. No AI endpoint or client exists.
+- `backend/.venv/bin/python shared/generate_schema.py` exports `shared/graph.schema.json` and regenerates `frontend/src/graph/types.ts` with a generated-file header.
+- Backend suite: 23 tests passed. Frontend TypeScript and production build passed, and the Phase 3 browser renderer still produced 23 managed elements with the same seven stable node IDs.
+- Known limitations: fuzzy matching is an initial heuristic and the transliteration dictionary is intentionally small; parallel-edge operations require future edge-specific references when ambiguity exists.
