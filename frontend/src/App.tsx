@@ -62,53 +62,10 @@ export function App() {
   const [recorderState, setRecorderState] = useState<RecorderState>("idle");
   const saveTimer = useRef<number | null>(null);
   const upgradedSessionIds = useRef(new Set<string>());
-  const rightPressTimer = useRef<number | null>(null);
-  const rightPressStartedAt = useRef<number | null>(null);
-  const longRightPress = useRef(false);
   const activeSession = useMemo(() => workspace.sessions.find((item) => item.id === workspace.activeSessionId) ?? null, [workspace]);
   const activeWorkflow = useMemo(() => activeSession?.workflows.find((item) => item.id === workspace.activeWorkflowId) ?? activeSession?.workflows[0] ?? null, [activeSession, workspace.activeWorkflowId]);
 
   useEffect(() => { getHealth().then(setHealth).catch((reason: unknown) => setHealthError(reason instanceof Error ? reason.message : "Backend unavailable")); }, []);
-  useEffect(() => {
-    const root = document.querySelector<HTMLElement>(".whiteboard");
-    if (!root) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 2) return;
-      rightPressStartedAt.current = performance.now();
-      longRightPress.current = false;
-      rightPressTimer.current = window.setTimeout(() => {
-        longRightPress.current = true;
-        api?.updateScene({ appState: { activeTool: { type: "hand", customType: null } } as never });
-      }, 900);
-    };
-    const finishRightPress = () => {
-      if (rightPressStartedAt.current === null) return;
-      if (rightPressTimer.current !== null) window.clearTimeout(rightPressTimer.current);
-      if (longRightPress.current) api?.updateScene({ appState: { activeTool: { type: "selection", customType: null } } as never });
-      rightPressStartedAt.current = null;
-    };
-    const onContextMenu = (event: MouseEvent) => {
-      const elapsed = rightPressStartedAt.current === null ? 0 : performance.now() - rightPressStartedAt.current;
-      if (longRightPress.current || elapsed >= 900) {
-        event.preventDefault();
-        longRightPress.current = false;
-        finishRightPress();
-      }
-    };
-    root.addEventListener("pointerdown", onPointerDown, true);
-    root.addEventListener("contextmenu", onContextMenu, true);
-    window.addEventListener("pointerup", finishRightPress, true);
-    window.addEventListener("pointercancel", finishRightPress, true);
-    window.addEventListener("mouseup", finishRightPress, true);
-    return () => {
-      if (rightPressTimer.current !== null) window.clearTimeout(rightPressTimer.current);
-      root.removeEventListener("pointerdown", onPointerDown, true);
-      root.removeEventListener("contextmenu", onContextMenu, true);
-      window.removeEventListener("pointerup", finishRightPress, true);
-      window.removeEventListener("pointercancel", finishRightPress, true);
-      window.removeEventListener("mouseup", finishRightPress, true);
-    };
-  }, [api]);
   useEffect(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
