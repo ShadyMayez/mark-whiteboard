@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Excalidraw } from "@excalidraw/excalidraw";
+import "@excalidraw/excalidraw/index.css";
 import { getHealth, type HealthResponse } from "./services/api";
 import "./styles.css";
 
@@ -12,11 +14,24 @@ export function App() {
     });
   }, []);
 
+  const status = health ? "Connected" : error ? "Disconnected" : "Checking…";
+  const statusClass = health ? "connected" : error ? "disconnected" : "checking";
+
   return <main className="app-shell">
-    <h1>Jarvis Voice-to-Whiteboard</h1>
-    <p className="phase">Phase 1 — Application Scaffold</p>
-    <p>Backend: <strong className={health ? "connected" : error ? "disconnected" : "checking"}>{health ? "Connected" : error ? "Disconnected" : "Checking…"}</strong></p>
-    {health && <pre>{JSON.stringify(health, null, 2)}</pre>}
-    {error && <p className="error">{error}</p>}
+    <header className="topbar">
+      <div className="brand">
+        <h1>Jarvis</h1>
+        <span>Voice-to-Whiteboard Demo</span>
+      </div>
+      <div className="backend-status" aria-label={`Backend ${status}`}>
+        <span>Backend</span>
+        <span className={`status-dot ${statusClass}`} aria-hidden="true" />
+        <strong className={statusClass}>{status}</strong>
+      </div>
+    </header>
+    {error && <p className="error-banner">{error}</p>}
+    <section className="whiteboard" aria-label="Whiteboard">
+      <Excalidraw />
+    </section>
   </main>;
 }

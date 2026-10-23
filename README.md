@@ -1,6 +1,6 @@
 # Jarvis Voice-to-Whiteboard Demo
 
-Current status: **Phase 1 — production scaffold**.
+Current status: **Phase 2 — production manual whiteboard**.
 
 This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real application now begins under `frontend/`, `backend/`, and `shared/`.
 
@@ -12,14 +12,14 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 - `spikes/` — disposable Phase 0 validation code
 - `_references/` — ignored upstream source checkouts
 
-Excalidraw and diagram generation begin in Phase 2; they are intentionally not installed in the production frontend yet.
+The production frontend now embeds Excalidraw for manual whiteboard editing. Diagram generation and voice input are planned for later phases.
 
 ## Run the backend
 
 ```bash
 cd backend
 source .venv/bin/activate
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
+uvicorn main:app --reload --host 127.0.0.1 --port 8001
 ```
 
 ## Run the frontend
@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-The frontend calls `/api/health`; Vite proxies that path to `http://127.0.0.1:8000`.
+The frontend calls `/api/health`; Vite proxies that path to `http://127.0.0.1:8001`.
 
 ## Test the backend
 

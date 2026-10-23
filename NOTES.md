@@ -28,3 +28,11 @@
 - Backend tests pass and frontend production build passes.
 - Port 8000 was occupied by an unrelated nginx service in this environment. Proxy verification was run against FastAPI on temporary port 8001, then the committed Vite config was restored to the required `127.0.0.1:8000` target.
 - No Phase 2 dependencies or functionality were added.
+
+## 2026-10-23 — Phase 2 production whiteboard
+
+- Installed `@excalidraw/excalidraw@0.18.0` in the production `frontend/` package.
+- Replaced the Phase 1 status screen with a full-height Excalidraw canvas and Jarvis / Voice-to-Whiteboard Demo top bar.
+- Added a live backend Connected / Disconnected indicator using `/api/health`.
+- Standardized the FastAPI server and Vite proxy on port `8001` because port `8000` is occupied by nginx in this environment.
+- Mermaid, diagram generation, voice input, and AI graph behavior remain outside this phase.
