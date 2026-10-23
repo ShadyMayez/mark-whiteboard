@@ -155,4 +155,10 @@
 
 - The custom right-button interception was removed after live testing showed it interfered with Excalidraw's first right-click. Excalidraw now owns right-click behavior again, so a single right-click opens its native context menu reliably.
 - Added three-dot actions to session and workflow cards. Delete actions are confirmation-gated; deleting a workflow removes only its managed board elements, while deleting a session removes that session and selects the next available session.
+
+## 2026-10-23 — Right-click gesture and default canvas mode
+
+- Restored native single right-click behavior: a normal click opens Excalidraw's context menu, including the checked `Toggle grid` and `Zen mode` defaults.
+- A right-button hold now waits 900 ms before switching to the hand tool; releasing the hold restores selection and suppresses only that long-press context menu.
+- New or switched boards initialize with grid mode and zen mode enabled by default.
 - Verified the first right-click menu is visible in the running browser, with no new runtime errors. Frontend TypeScript passes and the 46-test backend suite remains green.
