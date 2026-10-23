@@ -150,3 +150,9 @@
 - Namespaced generated element IDs and binding references by workflow (`jv-<workflowId>-...`) so workflows cannot collide or render on top of one another. Each generated workflow is grouped with a workflow-specific `groupIds` value, allowing the complete diagram to be selected and moved as one unit.
 - Side-by-side columns now use deterministic spacing and the combined session scene is fit to the viewport after generation, so a newly generated workflow appears beside the existing one and remains discoverable when zoomed out.
 - Added right-mouse drag hand behavior: pressing the right mouse button over the whiteboard temporarily activates the hand tool, suppresses the context menu, and restores selection after release.
+
+## 2026-10-23 — Context menu and card deletion polish
+
+- Short right-clicks now keep Excalidraw's context menu available. The menu is suppressed only after a 280 ms right-button hold, which activates temporary hand/pan mode until release.
+- Added three-dot actions to session and workflow cards. Delete actions are confirmation-gated; deleting a workflow removes only its managed board elements, while deleting a session removes that session and selects the next available session.
+- Verified the short right-click menu is visible in the running browser, with no new runtime errors. Frontend build and the 46-test backend suite pass.
