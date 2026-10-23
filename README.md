@@ -34,7 +34,7 @@ npm run dev
 
 The frontend calls `/api/health`; Vite proxies that path to `http://127.0.0.1:8001`.
 
-The workspace is persisted in browser localStorage under `jarvis-whiteboard-workspace-v3`. Each workflow card owns its title, summary, graph, graph history, and Excalidraw canvas state. Existing `jarvis-whiteboard-board-v2` and `jarvis-whiteboard-board-v1` data is migrated into the first workflow. Changes are saved with a short debounce, and `Clear Workflow` requires confirmation before clearing only the active workflow.
+The workspace is persisted in browser localStorage under `jarvis-whiteboard-workspace-v4`. Sessions are the top-level boards; each session can contain multiple independent workflows rendered side-by-side on the same Excalidraw canvas. Existing v3/v2/v1 data is migrated into one session. Changes are saved with a short debounce, and `Clear Workflow` requires confirmation before clearing only the selected workflow.
 
 The production renderer is Dagre-based with dynamic 16 px label sizing, explicit top-to-bottom routing, solid forward edges, and dashed exterior back edges. Regeneration replaces only Jarvis-managed elements and preserves manual elements. Manual repositioning of generated nodes may be reset by a later regeneration. Mermaid conversion remains in the source tree as a fallback/reference path.
 
@@ -55,7 +55,7 @@ Phase 6 demo sequence:
 3. Type the Failed-profile loop command; the labeled back edge appears.
 4. Use Undo AI Change to step backward through graph changes while preserving manual drawings.
 
-The canonical graph and up to 20 AI history versions persist independently per workflow under workspace v3. Prompt routing first selects an existing card when its title, summary, or node labels clearly match; unrelated commands default to a new workflow, while clarification is reserved for genuinely ambiguous existing matches.
+The canonical graph and up to 20 AI history versions persist independently per workflow under workspace v4. Prompt routing first selects an existing workflow in the active session when its title, summary, or node labels clearly match; unrelated commands default to a new workflow in that session, while clarification is reserved for genuinely ambiguous existing matches.
 
 Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
 

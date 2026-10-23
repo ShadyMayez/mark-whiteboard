@@ -137,3 +137,10 @@
 - Unrelated commands now default to `new_workflow` when there is no meaningful title, summary, or node-label overlap. This is the normal path for introducing a new system; the router no longer asks the user to choose between unrelated cards.
 - Clarification remains reserved for genuinely similar existing matches (for example, two workflows sharing the same verification concept). Low-confidence but non-zero overlap can still use the qwen3.5:4b router fallback; invalid returned IDs remain safely rejected.
 - Added regression coverage for the WhatsApp/CRM-style unrelated command and verified the live `/api/workflows/route` response is `{"action":"new_workflow","method":"rule"}`.
+
+## 2026-10-23 — Session boards with side-by-side workflows
+
+- Promoted sessions to the workspace top-level with storage key `jarvis-whiteboard-workspace-v4`. A session owns its workflow collection and shared Excalidraw board; v3 workspaces and earlier board formats migrate into one session without losing graphs or drawings.
+- Workflows remain independently routable and retain their own graph history, while all workflows in the active session render together on one board. Dagre layouts are tagged with `workflowId` and placed in deterministic horizontal columns beside one another.
+- Added session navigation, nested workflow cards, `+ New Session`, and `+ New Workflow` within the active session. Switching sessions loads the complete session board; workflow selection controls command routing and workflow-scoped AI undo.
+- Manual Excalidraw elements are preserved at session-board scope, and clearing a workflow removes only that workflow's managed elements. Browser reload of the migrated session loads cleanly with no runtime errors.
