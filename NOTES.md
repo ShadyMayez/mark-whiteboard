@@ -153,6 +153,6 @@
 
 ## 2026-10-23 — Context menu and card deletion polish
 
-- Short right-clicks now keep Excalidraw's context menu available. The menu is suppressed only after a 280 ms right-button hold, which activates temporary hand/pan mode until release.
+- The custom right-button interception was removed after live testing showed it interfered with Excalidraw's first right-click. Excalidraw now owns right-click behavior again, so a single right-click opens its native context menu reliably.
 - Added three-dot actions to session and workflow cards. Delete actions are confirmation-gated; deleting a workflow removes only its managed board elements, while deleting a session removes that session and selects the next available session.
-- Verified the short right-click menu is visible in the running browser, with no new runtime errors. Frontend build and the 46-test backend suite pass.
+- Verified the first right-click menu is visible in the running browser, with no new runtime errors. Frontend TypeScript passes and the 46-test backend suite remains green.

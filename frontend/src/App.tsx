@@ -59,39 +59,12 @@ export function App() {
   const [creatingNew, setCreatingNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recorderState, setRecorderState] = useState<RecorderState>("idle");
-  const whiteboardRef = useRef<HTMLElement | null>(null);
   const saveTimer = useRef<number | null>(null);
   const upgradedSessionIds = useRef(new Set<string>());
-  const rightPressTimer = useRef<number | null>(null);
-  const suppressContextMenu = useRef(false);
   const activeSession = useMemo(() => workspace.sessions.find((item) => item.id === workspace.activeSessionId) ?? null, [workspace]);
   const activeWorkflow = useMemo(() => activeSession?.workflows.find((item) => item.id === workspace.activeWorkflowId) ?? activeSession?.workflows[0] ?? null, [activeSession, workspace.activeWorkflowId]);
 
   useEffect(() => { getHealth().then(setHealth).catch((reason: unknown) => setHealthError(reason instanceof Error ? reason.message : "Backend unavailable")); }, []);
-  useEffect(() => {
-    const root = whiteboardRef.current;
-    if (!root) return;
-    const activateHand = (event: PointerEvent) => {
-      if (event.button === 2) {
-        suppressContextMenu.current = false;
-        rightPressTimer.current = window.setTimeout(() => {
-          suppressContextMenu.current = true;
-          api?.updateScene({ appState: { activeTool: { type: "hand", customType: null } } as never });
-        }, 280);
-      }
-    };
-    const restoreSelection = (event: PointerEvent) => {
-      if (event.button === 2) {
-        if (rightPressTimer.current !== null) window.clearTimeout(rightPressTimer.current);
-        if (suppressContextMenu.current) api?.updateScene({ appState: { activeTool: { type: "selection", customType: null } } as never });
-      }
-    };
-    const preventMenu = (event: MouseEvent) => { if (suppressContextMenu.current) { event.preventDefault(); suppressContextMenu.current = false; } };
-    root.addEventListener("pointerdown", activateHand, true);
-    root.addEventListener("contextmenu", preventMenu, true);
-    window.addEventListener("pointerup", restoreSelection, true);
-    return () => { root.removeEventListener("pointerdown", activateHand, true); root.removeEventListener("contextmenu", preventMenu, true); window.removeEventListener("pointerup", restoreSelection, true); };
-  }, [api]);
   useEffect(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
@@ -177,6 +150,6 @@ export function App() {
   return <main className="app-shell"><header className="topbar"><div className="brand"><h1>Jarvis</h1><span>Voice-to-Whiteboard Demo</span>{activeSession && <small>{activeSession.title}</small>}</div><div className="backend-status" aria-label={`Backend ${backendStatus}`}><span>Backend</span><span className={`status-dot ${health ? "connected" : healthError ? "disconnected" : "checking"}`} /><strong className={health ? "connected" : healthError ? "disconnected" : "checking"}>{backendStatus}</strong></div><div className="history-controls"><button type="button" aria-label="Undo AI Change" disabled={!activeWorkflow?.graphHistory.length || busy} onClick={() => void undoAiChange()}>↶ <span>AI</span></button><button type="button" aria-label="Undo" onClick={() => triggerHistory("button-undo")}>↶</button><button type="button" aria-label="Redo" onClick={() => triggerHistory("button-redo")}>↷</button></div><button className="clear-board" type="button" disabled={!activeWorkflow} onClick={clearWorkflow}>Clear Workflow</button></header>
     {(error || clarification || message || busy) && <div className={error ? "error-banner" : clarification ? "clarification-banner" : "diagram-status"}><span>{busy ? (status === "understanding" ? "Jarvis is routing and understanding…" : "Updating workflow…") : clarification ? clarification : error ?? message}</span>{clarification && routeCandidates.length > 0 && <div className="workflow-choices">{routeCandidates.map((id) => { const item = activeSession?.workflows.find((workflow) => workflow.id === id); return item ? <button key={id} onClick={() => void chooseWorkflow(id)}>{item.title}</button> : null; })}</div>}</div>}
     <div className="workspace-layout"><aside className="workflow-sidebar" aria-label="Sessions"><div className="sidebar-heading"><strong>Sessions</strong><span>{workspace.sessions.length}</span></div><div className="session-list">{workspace.sessions.map((session) => <div className="session-row" key={session.id}><button className={`session-card ${session.id === workspace.activeSessionId ? "active" : ""}`} onClick={() => switchSession(session)}><strong>{session.title}</strong><small>{session.workflows.length} workflows</small></button><button className="card-menu" aria-label={`Session menu for ${session.title}`} onClick={(event) => { event.stopPropagation(); deleteSession(session.id); }}>⋮</button></div>)}</div>{activeSession && <><div className="sidebar-subheading">Workflows in this session</div><div className="workflow-list">{activeSession.workflows.map((workflow) => <div className="workflow-row" key={workflow.id}><button className={`workflow-card ${workflow.id === workspace.activeWorkflowId && !creatingNew ? "active" : ""}`} onClick={() => switchWorkflow(workflow.id)}><strong>{workflow.title}</strong><span>{workflow.summary}</span><small>{workflow.graph.nodes.length} nodes</small></button><button className="card-menu" aria-label={`Workflow menu for ${workflow.title}`} onClick={(event) => { event.stopPropagation(); deleteWorkflow(workflow.id); }}>⋮</button></div>)}</div><button className={`new-workflow ${creatingNew ? "active" : ""}`} onClick={beginNewWorkflow}>+ New Workflow</button></>}<button className="new-session" onClick={beginNewSession}>+ New Session</button></aside>
-      <section ref={whiteboardRef} className="whiteboard" aria-label="Whiteboard"><div className="active-workflow-title">{creatingNew ? "New workflow in session" : activeSession ? `${activeSession.title} · ${activeSession.workflows.length} workflows` : "No session yet"}</div><Excalidraw key={creatingNew ? `new-${activeSession?.id ?? "session"}` : activeSession?.id ?? "empty"} initialData={{ elements: activeSession?.boardElements ?? [] }} excalidrawAPI={setApi} onChange={(next) => { if (activeSession) setSessionBoardElements(activeSession.id, next as ExcalidrawElement[]); }} /></section></div>
+      <section className="whiteboard" aria-label="Whiteboard"><div className="active-workflow-title">{creatingNew ? "New workflow in session" : activeSession ? `${activeSession.title} · ${activeSession.workflows.length} workflows` : "No session yet"}</div><Excalidraw key={creatingNew ? `new-${activeSession?.id ?? "session"}` : activeSession?.id ?? "empty"} initialData={{ elements: activeSession?.boardElements ?? [] }} excalidrawAPI={setApi} onChange={(next) => { if (activeSession) setSessionBoardElements(activeSession.id, next as ExcalidrawElement[]); }} /></section></div>
     <CommandInput command={command} busy={busy} recorderState={recorderState} onChange={setCommand} onSubmit={() => void runCommand()} onMicToggle={() => void toggleRecording()} /></main>;
 }
