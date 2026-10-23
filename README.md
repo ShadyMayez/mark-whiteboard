@@ -14,7 +14,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 
 The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, and deterministic graph edits. The local `qwen3.5:4b` model now converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; the deterministic graph engine remains the only code that mutates graphs. The frontend remains responsible for rendering canonical graphs into editable Excalidraw diagrams.
 
-Typed Egyptian Arabic, Arabic, and English commands now flow from the command box through `/api/interpret` into the local planner and back into the editable Excalidraw workflow. Phase 7 adds the microphone/MediaRecorder and transcript-review UI plus `/api/transcribe`; QwenCleo runtime setup remains pending on this 4 GB GPU machine. Voice transcripts are never executed automatically.
+Typed Egyptian Arabic, Arabic, and English commands now flow from the command box through `/api/interpret` into the local planner and back into the editable Excalidraw workflow. Phase 7 adds the microphone/MediaRecorder and transcript-review UI plus `/api/transcribe`; the isolated QwenCleo runtime remains blocked by the large CUDA Torch wheel download on this 4 GB GPU machine. Voice transcripts are never executed automatically, and no ASR provider is advertised as ready until the isolated Torch/CUDA gate and real microphone fixtures pass.
 
 ## Run the backend
 

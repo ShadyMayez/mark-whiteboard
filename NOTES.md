@@ -107,6 +107,13 @@
 - Normal backend tests: `35 passed`; frontend TypeScript passed; production build passed. The microphone button is present in the running frontend and typed Jarvis remains unchanged. No real microphone recordings were available in this run, so the three requested real-audio fixtures, ASR transcript examples, planner-on-ASR evaluation, and transcription latency metrics are pending.
 - Phase 7 status is **PARTIAL**: integration foundation and safe UX are complete, but real QwenCleo inference and real microphone fixtures are blocked by the isolated Torch download/runtime setup. Work stops before Phase 8.
 
+## 2026-10-23 — Phase 7 completion attempt
+
+- Retried the upstream-isolated Torch installation exactly as specified (`torch==2.5.1`, `torchaudio==2.5.1`, CUDA `cu121`, ten retries, 120-second timeout). The download stalled again at approximately 576.2 MB of the 780.4 MB Torch wheel after several minutes and was cancelled. `asr/.venv` remains intact and contains only pip; no partial Torch package was imported.
+- The required gate therefore cannot be reached safely: Torch/CUDA in the isolated environment was not verified, QwenCleo was not installed or imported, and no model weights were downloaded. No Qwen3-ASR fallback was attempted because the primary runtime never reached the hardware-load decision point.
+- No real browser microphone permission or recordings were available in this attempt. Fixture count remains 0; transcript, planner-on-ASR, model-load, and transcription-latency measurements remain pending.
+- Phase 7 remains **PARTIAL / NOT READY FOR PHASE 8**. The implemented microphone, transcript-review, `/api/transcribe`, ffmpeg, unavailable-state handling, and typed-Jarvis regression remain covered by the prior results above.
+
 ## 2026-10-23 — Phase 6 manual workflow QA
 
 - Manual production QA tested the typed Jarvis flow with a mixed Egyptian Arabic / English onboarding command.
