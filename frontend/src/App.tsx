@@ -64,8 +64,8 @@ export function App() {
         <strong className={statusClass}>{status}</strong>
       </div>
       <div className="history-controls" aria-label="History controls">
-        <button type="button" onClick={() => triggerHistory("button-undo")}>Undo</button>
-        <button type="button" onClick={() => triggerHistory("button-redo")}>Redo</button>
+        <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" onClick={() => triggerHistory("button-undo")}>↶</button>
+        <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" onClick={() => triggerHistory("button-redo")}>↷</button>
       </div>
       <button className="clear-board" type="button" onClick={clearBoard}>Clear Board</button>
     </header>
