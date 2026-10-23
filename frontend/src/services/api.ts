@@ -19,6 +19,15 @@ export interface InterpretResponse {
 
 export interface TranscriptionResponse { text: string; duration_ms: number; provider?: string; }
 
+export interface WorkflowMetadata { id: string; title: string; summary: string; node_labels: string[]; }
+export interface WorkflowRouteResponse {
+  action: "existing_workflow" | "new_workflow" | "clarification";
+  workflow_id: string | null;
+  question: string | null;
+  candidates: string[];
+  method: "rule" | "deterministic" | "llm";
+}
+
 export async function getHealth(): Promise<HealthResponse> {
   const response = await fetch("/api/health");
   if (!response.ok) throw new Error(`Health request failed (${response.status})`);
@@ -33,6 +42,15 @@ export async function interpretCommand(transcript: string, graph: Graph): Promis
   });
   if (!response.ok) throw new Error(`Interpret request failed (${response.status})`);
   return response.json() as Promise<InterpretResponse>;
+}
+
+export async function routeWorkflow(transcript: string, workflows: WorkflowMetadata[], activeWorkflowId: string | null): Promise<WorkflowRouteResponse> {
+  const response = await fetch("/api/workflows/route", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript, workflows, active_workflow_id: activeWorkflowId }),
+  });
+  if (!response.ok) throw new Error(`Workflow routing failed (${response.status})`);
+  return response.json() as Promise<WorkflowRouteResponse>;
 }
 
 export async function transcribeAudio(audio: Blob): Promise<TranscriptionResponse> {

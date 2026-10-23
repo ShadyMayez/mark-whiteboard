@@ -1,6 +1,6 @@
 # Jarvis Voice-to-Whiteboard Demo
 
-Current status: **Phase 7 — Egyptian voice transcription infrastructure (ASR setup pending)**.
+Current status: **Renderer + multi-workflow refactor complete; ASR remains an explicit transcript-review flow**.
 
 This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real application now begins under `frontend/`, `backend/`, and `shared/`.
 
@@ -12,7 +12,7 @@ This is a local demo. Phase 0 technical spikes remain under `spikes/`; the real 
 - `spikes/` — disposable Phase 0 validation code
 - `_references/` — ignored upstream source checkouts
 
-The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, and deterministic graph edits. The local `qwen3.5:4b` model now converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; the deterministic graph engine remains the only code that mutates graphs. The frontend remains responsible for rendering canonical graphs into editable Excalidraw diagrams.
+The Python backend owns canonical graph meaning, validation, reference resolution, ID creation, deterministic graph edits, and lightweight workflow routing. The local `qwen3.5:4b` model converts typed Egyptian Arabic, Arabic, English, and mixed-language workflow instructions into structured plans; it is used as a router fallback only when title/summary/node-label matching is uncertain. The deterministic graph engine remains the only code that mutates graphs. The frontend renders canonical graphs with Dagre into editable Excalidraw diagrams.
 
 Typed Egyptian Arabic, Arabic, and English commands now flow from the command box through `/api/interpret` into the local planner and back into the editable Excalidraw workflow. Phase 7 adds the microphone/MediaRecorder and transcript-review UI plus `/api/transcribe`; the isolated QwenCleo runtime remains blocked by the large CUDA Torch wheel download on this 4 GB GPU machine. Voice transcripts are never executed automatically, and no ASR provider is advertised as ready until the isolated Torch/CUDA gate and real microphone fixtures pass.
 
@@ -34,9 +34,9 @@ npm run dev
 
 The frontend calls `/api/health`; Vite proxies that path to `http://127.0.0.1:8001`.
 
-The manual board is persisted in browser localStorage under `jarvis-whiteboard-board-v1`. Changes are saved with a short debounce, and the top-bar Clear Board action requires confirmation before removing the saved scene.
+The workspace is persisted in browser localStorage under `jarvis-whiteboard-workspace-v3`. Each workflow card owns its title, summary, graph, graph history, and Excalidraw canvas state. Existing `jarvis-whiteboard-board-v2` and `jarvis-whiteboard-board-v1` data is migrated into the first workflow. Changes are saved with a short debounce, and `Clear Workflow` requires confirmation before clearing only the active workflow.
 
-Use Generate Demo Diagram to render the deterministic User Onboarding graph. Regeneration replaces only Jarvis-managed elements and preserves manual elements. Manual repositioning of generated nodes may be reset by a later regeneration.
+The production renderer is Dagre-based with dynamic 16 px label sizing, explicit top-to-bottom routing, solid forward edges, and dashed exterior back edges. Regeneration replaces only Jarvis-managed elements and preserves manual elements. Manual repositioning of generated nodes may be reset by a later regeneration. Mermaid conversion remains in the source tree as a fallback/reference path.
 
 The deterministic backend endpoint `POST /api/graph/apply` accepts a graph and a batch of high-level operations. The batch is atomic: any failed operation returns the original graph unchanged.
 
@@ -55,7 +55,7 @@ Phase 6 demo sequence:
 3. Type the Failed-profile loop command; the labeled back edge appears.
 4. Use Undo AI Change to step backward through graph changes while preserving manual drawings.
 
-The canonical graph and up to 20 AI history versions persist under `jarvis-whiteboard-board-v2`. Existing `jarvis-whiteboard-board-v1` Excalidraw-only storage is migrated without losing manual elements.
+The canonical graph and up to 20 AI history versions persist independently per workflow under workspace v3. Prompt routing first selects an existing card, creates a new workflow for explicit new-flow language, or asks for clarification when relevance is ambiguous.
 
 Regenerate the shared graph schema and frontend types after changing the Pydantic graph models:
 

@@ -4,7 +4,7 @@ dist/
 .venv/
 __pycache__/
 .cache/
-models/
+/models/
 _references/qwen-asr-c/qwen_asr
 _references/qwen-asr-c/*.o
 .env

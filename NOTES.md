@@ -120,3 +120,14 @@
 - The generated diagram was visually successful: clean flowchart, process rectangles, decision diamond, Yes/No labels, Account Activation, Send Welcome Message, End, and a visible loop/back-reference. The overall result was readable and convincing.
 - Two model-semantic issues were observed: an explicit Start node was not generated (Create Account appeared as the starting ellipse), and the No branch from Verification Successful? returned to Email Verification instead of the requested Create Account.
 - These are model-semantic issues, not renderer failures, and are intentionally left for later prompt refinement/final QA. Phase 6 remains accepted.
+
+## 2026-10-23 — Renderer and multi-workflow refactor
+
+- Replaced the production Mermaid layout path with `DagreRenderer` using `@dagrejs/dagre@1.1.5`; `MermaidRenderer` remains available as a fallback/reference implementation.
+- Dagre uses top-to-bottom layout with `ranksep: 92`, `nodesep: 72`, `edgesep: 32`, and explicit routed edge points. Forward edges are solid; topology-derived DFS back edges are consistently dashed and routed outside the diagram bounds to their exact canonical targets.
+- Added deterministic Canvas `measureText()` sizing at 16 px: process nodes are 160–290 px wide, terminal ellipses 140–260 px, and decision diamonds 210–300 px with extra corner/vertical padding. Labels wrap into complete lines without truncation.
+- Stable `jv-node-*` / `jv-edge-*` IDs, bindings, and `customData.jarvis` metadata remain intact. Renderer updates replace only managed elements, preserving manual Excalidraw content.
+- Replaced single-board persistence with `jarvis-whiteboard-workspace-v3`: each workflow stores title, deterministic summary, canonical graph, graph history (max 20), and its own Excalidraw elements. Existing v2 and v1 storage migrates into a first `w1` workflow without dropping graph or canvas data.
+- Added a compact workflow sidebar with active-card switching, `+ New Workflow`, per-workflow AI undo, and `Clear Workflow` scoped to the active card.
+- Added `/api/workflows/route` with deterministic no-workflow/explicit-new/title-summary-node matching (threshold `0.34`, margin `0.12`) and qwen3.5:4b structured-output fallback only for uncertain cases. Invalid model workflow IDs become clarification rather than mutating an arbitrary card.
+- Verification: backend `45 passed`; TypeScript check passed; Vite production build passed (large existing Excalidraw/Mermaid chunks remain warnings); live route checks selected `w2` for refund commands and `new_workflow` for explicit new-flow commands. Voice transcription UI and typed Jarvis flow remain intact; no automatic speech execution, wake word, or embeddings were added.
