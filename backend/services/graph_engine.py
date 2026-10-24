@@ -41,7 +41,12 @@ def validate_graph(graph: Graph) -> ValidationResult:
             errors.append(f"Node {node.id} label exceeds {MAX_LABEL_LENGTH} characters")
         if node.type not in {"start", "process", "decision", "end"}:
             errors.append(f"Node {node.id} has unsupported type: {node.type}")
+    seen_edges: set[tuple[str, str, str | None]] = set()
     for edge in graph.edges:
+        edge_key = (edge.source, edge.target, edge.label)
+        if edge_key in seen_edges:
+            errors.append(f"Duplicate edge from {edge.source} to {edge.target}")
+        seen_edges.add(edge_key)
         if edge.source not in known:
             errors.append(f"Edge {edge.id} source does not exist: {edge.source}")
         if edge.target not in known:
@@ -50,15 +55,21 @@ def validate_graph(graph: Graph) -> ValidationResult:
             errors.append(f"Edge {edge.id} is a self-loop")
         if edge.source in by_id and by_id[edge.source].type == "end":
             errors.append(f"Edge {edge.id} leaves an end node")
+        if edge.target in by_id and by_id[edge.target].type == "start":
+            errors.append(f"Edge {edge.id} targets a start node")
         if edge.label is not None and not edge.label.strip():
             errors.append(f"Edge {edge.id} has an empty label")
         if edge.label is not None and len(edge.label) > MAX_LABEL_LENGTH:
             errors.append(f"Edge {edge.id} label exceeds {MAX_LABEL_LENGTH} characters")
     outgoing: dict[str, list[Edge]] = defaultdict(list)
+    incoming: dict[str, list[Edge]] = defaultdict(list)
     for edge in graph.edges:
         outgoing[edge.source].append(edge)
+        incoming[edge.target].append(edge)
     starts = [node.id for node in graph.nodes if node.type == "start"]
     if starts:
+        if len(graph.nodes) > 1 and not outgoing[starts[0]]:
+            warnings.append(f"Start node {starts[0]} has no outgoing edges")
         reached: set[str] = set()
         stack = starts[:]
         while stack:
@@ -71,12 +82,17 @@ def validate_graph(graph: Graph) -> ValidationResult:
             if node.id not in reached:
                 warnings.append(f"Node {node.id} is unreachable")
     for node in graph.nodes:
+        if node.type == "end" and len(graph.nodes) > 1 and not incoming[node.id]:
+            warnings.append(f"End node {node.id} has no incoming edges")
         if node.type == "decision":
             edges = outgoing[node.id]
             if len(edges) < 2:
                 warnings.append(f"Decision node {node.id} has fewer than two outgoing edges")
             if any(edge.label is None for edge in edges):
                 warnings.append(f"Decision node {node.id} has an unlabeled outgoing edge")
+            labels = [e.label for e in edges if e.label is not None]
+            if len(labels) != len(set(labels)):
+                errors.append(f"Decision node {node.id} has duplicate branch labels: {labels}")
     return ValidationResult(valid=not errors, errors=errors, warnings=warnings)
 
 

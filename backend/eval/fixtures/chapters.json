@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "title": "Chapters Workflow",
+  "next_node": 9,
+  "next_edge": 8,
+  "nodes": [
+    {"id": "n1", "type": "start", "label": "Start"},
+    {"id": "n2", "type": "process", "label": "Chapter One"},
+    {"id": "n3", "type": "process", "label": "Chapter Two"},
+    {"id": "n4", "type": "process", "label": "Chapter Three"},
+    {"id": "n5", "type": "process", "label": "Chapter Four"},
+    {"id": "n6", "type": "process", "label": "Chapter Five"},
+    {"id": "n7", "type": "process", "label": "Chapter Six"},
+    {"id": "n8", "type": "end", "label": "End"}
+  ],
+  "edges": [
+    {"id": "e1", "source": "n1", "target": "n2"},
+    {"id": "e2", "source": "n2", "target": "n3"},
+    {"id": "e3", "source": "n3", "target": "n4"},
+    {"id": "e4", "source": "n4", "target": "n5"},
+    {"id": "e5", "source": "n5", "target": "n6"},
+    {"id": "e6", "source": "n6", "target": "n7"},
+    {"id": "e7", "source": "n7", "target": "n8"}
+  ]
+}

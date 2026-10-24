@@ -42,6 +42,7 @@ def test_empty_long_and_unsupported_node_labels_are_invalid(onboarding: Graph) -
         (lambda g: setattr(g.edges[0], "target", "missing"), "target does not exist"),
         (lambda g: g.nodes.append(Node(id="n8", type="start", label="Again")), "more than one start"),
         (lambda g: g.edges.append(Edge(id="e8", source="n7", target="n1")), "leaves an end"),
+        (lambda g: g.edges.append(Edge(id="e9", source="n2", target="n1")), "targets a start node"),
         (lambda g: g.edges.append(Edge(id="e8", source="n2", target="n2")), "self-loop"),
         (lambda g: g.nodes.extend(Node(id=f"x{i}", type="process", label="X") for i in range(30)), "cannot exceed"),
     ],
