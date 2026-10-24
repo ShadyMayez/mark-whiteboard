@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { FridayAssistant, type FridayCaptureMetrics, type FridayConfig, type FridayRuntime } from "./wakeListener";
+import { FridayAssistant, SerialFrameQueue, type FridayCaptureMetrics, type FridayConfig, type FridayRuntime } from "./wakeListener";
 
 const config: FridayConfig = {
   modelDataPath: "/wakeword/sherpa/preload.data",
@@ -129,5 +129,40 @@ describe("FridayAssistant", () => {
     expect(assistant.currentState).toBe("disabled");
     expect(onError).not.toHaveBeenCalled();
     expect(session.dispose).not.toHaveBeenCalled();
+  });
+});
+
+describe("SerialFrameQueue", () => {
+  it("feeds KWS one frame at a time", async () => {
+    const queue = new SerialFrameQueue<number>();
+    let releaseFirst: (() => void) | undefined;
+    const process = vi.fn(async (samples: Float32Array) => {
+      if (samples[0] === 1) await new Promise<void>((resolve) => { releaseFirst = resolve; });
+      return samples[0] ?? 0;
+    });
+    const results: number[] = [];
+    queue.enqueue(new Float32Array([1]), process, (value) => results.push(value), vi.fn());
+    queue.enqueue(new Float32Array([2]), process, (value) => results.push(value), vi.fn());
+    await flush();
+    expect(process).toHaveBeenCalledTimes(1);
+    releaseFirst?.();
+    await queue.whenIdle();
+    expect(process).toHaveBeenCalledTimes(2);
+    expect(results).toEqual([1, 2]);
+  });
+
+  it("drops queued and late frame work after wake invalidation", async () => {
+    const queue = new SerialFrameQueue<number>();
+    let rejectFrame: ((reason: Error) => void) | undefined;
+    const onResult = vi.fn();
+    const onError = vi.fn();
+    queue.enqueue(new Float32Array([1]), async () => await new Promise<number>((_resolve, reject) => { rejectFrame = reject; }), onResult, onError);
+    queue.enqueue(new Float32Array([2]), async () => 2, onResult, onError);
+    await flush();
+    queue.invalidate();
+    rejectFrame?.(new Error("Keyword spotter has been disposed"));
+    await queue.whenIdle();
+    expect(onResult).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
   });
 });

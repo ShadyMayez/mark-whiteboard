@@ -58,6 +58,36 @@ interface KeywordAsset {
   tokens: string[];
 }
 
+export class SerialFrameQueue<Result> {
+  private tail: Promise<void> = Promise.resolve();
+  private generation = 0;
+  private active = true;
+
+  enqueue(
+    frame: Float32Array,
+    process: (samples: Float32Array) => Promise<Result>,
+    onResult: (result: Result) => void,
+    onError: (error: unknown) => void,
+  ) {
+    if (!this.active) return;
+    const generation = this.generation;
+    const samples = new Float32Array(frame);
+    this.tail = this.tail.then(async () => {
+      if (!this.active || generation !== this.generation) return;
+      try {
+        const result = await process(samples);
+        if (this.active && generation === this.generation) onResult(result);
+      } catch (reason) {
+        if (this.active && generation === this.generation) onError(reason);
+      }
+    });
+  }
+
+  invalidate() { this.generation += 1; }
+  dispose() { this.active = false; this.invalidate(); }
+  whenIdle() { return this.tail; }
+}
+
 const numeric = (value: string | undefined, fallback: number) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -133,6 +163,7 @@ const browserRuntime: FridayRuntime = {
     let audioContext: AudioContext | null = null;
     let vad: MicVAD | null = null;
     let spotter: KeywordSpotter | null = null;
+    const frameQueue = new SerialFrameQueue<Awaited<ReturnType<KeywordSpotter["processAudio"]>>>();
     let keywordEnabled = true;
     let wakePending = false;
     try {
@@ -200,18 +231,21 @@ const browserRuntime: FridayRuntime = {
         onSpeechStart: callbacks.onSpeechStart,
         onSpeechEnd: callbacks.onSpeechEnd,
         onVADMisfire: callbacks.onVadMisfire,
-        onFrameProcessed: async (_probabilities, frame) => {
+        onFrameProcessed: (_probabilities, frame) => {
           if (!keywordEnabled || wakePending) return;
-          try {
-            const detections = await spotter!.processAudio(frame, SAMPLE_RATE);
+          frameQueue.enqueue(
+            frame,
+            (samples) => spotter!.processAudio(samples, SAMPLE_RATE),
+            (detections) => {
             if (detections.some((detection) => detection.label.toLowerCase() === keywordAsset.label.toLowerCase())) {
               wakePending = true;
               keywordEnabled = false;
+              frameQueue.invalidate();
               callbacks.onWake();
             }
-          } catch (reason) {
-            callbacks.onError(reason instanceof Error ? reason : new Error(String(reason)));
-          }
+            },
+            (reason) => callbacks.onError(reason instanceof Error ? reason : new Error(String(reason))),
+          );
         },
         ortConfig: (ort) => {
           ort.env.wasm.numThreads = 1;
@@ -237,10 +271,11 @@ const browserRuntime: FridayRuntime = {
     }
 
     return {
-      resetKeyword: async () => { await spotter!.reset(); wakePending = false; },
-      setKeywordEnabled: (enabled) => { keywordEnabled = enabled; if (!enabled) wakePending = true; },
+      resetKeyword: async () => { frameQueue.invalidate(); await spotter!.reset(); wakePending = false; },
+      setKeywordEnabled: (enabled) => { frameQueue.invalidate(); keywordEnabled = enabled; if (!enabled) wakePending = true; },
       dispose: async () => {
         keywordEnabled = false;
+        frameQueue.dispose();
         spotter?.dispose();
         await vad?.destroy().catch(() => undefined);
         stream?.getTracks().forEach((track) => track.stop());
