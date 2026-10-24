@@ -32,7 +32,7 @@ npm install
 npm run dev
 ```
 
-Friday needs no account, API key, cloud registration, or custom model training. The repository includes the local sherpa-onnx KWS model pack, Friday keyword configuration, Silero VAD model, and WebAssembly runtime assets under `frontend/public/wakeword/`. Optional development tuning lives in `frontend/.env.example`; the defaults are keyword score `1.0`, keyword threshold `0.25`, endpoint silence `1000 ms`, pre-roll `300 ms`, and maximum command length `40000 ms`.
+Friday needs no account, API key, cloud registration, or custom model training. The repository includes the local sherpa-onnx KWS model pack, Friday keyword configuration, and Silero VAD assets under `frontend/public/wakeword/`; Vite bundles the installed ONNX Runtime module and WASM binary. Optional development tuning lives in `frontend/.env.example`; the defaults are keyword score `1.0`, keyword threshold `0.25`, endpoint silence `1000 ms`, pre-roll `300 ms`, and maximum command length `40000 ms`.
 
 To verify that the committed model pack and Friday tokens initialize together without a microphone, run `npm run verify:friday-kws` in `frontend/`.
 

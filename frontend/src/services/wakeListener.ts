@@ -3,13 +3,14 @@ import { createKeywordSpotter, type KeywordEntry, type KeywordSpotter } from "@s
 import { transitionFriday, type FridayState } from "./fridayState";
 
 const SAMPLE_RATE = 16_000;
+const ORT_WASM_MODULE_URL = new URL("../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs", import.meta.url).href;
+const ORT_WASM_BINARY_URL = new URL("../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm", import.meta.url).href;
 
 export interface FridayConfig {
   modelDataPath: string;
   modelMetadataPath: string;
   keywordConfigPath: string;
   vadAssetPath: string;
-  onnxWasmPath: string;
   keywordsScore: number;
   keywordsThreshold: number;
   silenceMs: number;
@@ -68,7 +69,6 @@ export function fridayConfigFromEnvironment(): FridayConfig {
     modelMetadataPath: import.meta.env.VITE_FRIDAY_KWS_METADATA_PATH?.trim() || "/wakeword/sherpa/preload.js.metadata",
     keywordConfigPath: import.meta.env.VITE_FRIDAY_KEYWORD_CONFIG_PATH?.trim() || "/wakeword/friday.json",
     vadAssetPath: import.meta.env.VITE_FRIDAY_VAD_ASSET_PATH?.trim() || "/wakeword/vad/",
-    onnxWasmPath: import.meta.env.VITE_FRIDAY_ONNX_WASM_PATH?.trim() || "/wakeword/onnx/",
     keywordsScore: numeric(import.meta.env.VITE_FRIDAY_KEYWORDS_SCORE, 1),
     keywordsThreshold: numeric(import.meta.env.VITE_FRIDAY_KEYWORDS_THRESHOLD, 0.25),
     silenceMs: numeric(import.meta.env.VITE_FRIDAY_SILENCE_MS, 1_000),
@@ -187,7 +187,7 @@ const browserRuntime: FridayRuntime = {
         startOnLoad: false,
         audioContext,
         baseAssetPath: config.vadAssetPath,
-        onnxWASMBasePath: config.onnxWasmPath,
+        onnxWASMBasePath: "./",
         positiveSpeechThreshold: 0.5,
         negativeSpeechThreshold: 0.35,
         redemptionMs: config.silenceMs,
@@ -213,7 +213,10 @@ const browserRuntime: FridayRuntime = {
             callbacks.onError(reason instanceof Error ? reason : new Error(String(reason)));
           }
         },
-        ortConfig: (ort) => { ort.env.wasm.numThreads = 1; },
+        ortConfig: (ort) => {
+          ort.env.wasm.numThreads = 1;
+          ort.env.wasm.wasmPaths = { mjs: ORT_WASM_MODULE_URL, wasm: ORT_WASM_BINARY_URL };
+        },
       };
       vad = await MicVAD.new(vadOptions);
       signal.throwIfAborted();

@@ -6,7 +6,7 @@ Friday wake detection is fully local and requires no account or API key.
 - `friday.json` is the runtime keyword configuration.
 - `keywords.txt` records the exact official sherpa-onnx keyword-file form.
 - `vad/silero_vad_v5.onnx` and `vad/vad.worklet.bundle.min.js` provide local command endpointing through `@ricky0123/vad-web`.
-- `onnx/` contains the self-hosted ONNX Runtime Web files used by Silero VAD.
+- ONNX Runtime Web's module and WASM binary are bundled from the installed package by Vite, avoiding runtime CDN requests in development and production.
 
 The Friday tokens were generated rather than hand-written:
 

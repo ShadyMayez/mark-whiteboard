@@ -6,7 +6,6 @@ const config: FridayConfig = {
   modelMetadataPath: "/wakeword/sherpa/preload.js.metadata",
   keywordConfigPath: "/wakeword/friday.json",
   vadAssetPath: "/wakeword/vad/",
-  onnxWasmPath: "/wakeword/onnx/",
   keywordsScore: 1,
   keywordsThreshold: 0.25,
   silenceMs: 1_000,
