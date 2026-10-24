@@ -1,5 +1,17 @@
 # Notes
 
+## 2026-10-24 — Friday Porcupine wake-word architecture
+
+- Replaced continuous four-second Qwen-ASR polling with `@picovoice/porcupine-web@4.0.0` keyword spotting, `@picovoice/cobra-web@3.0.1` VAD, and `@picovoice/web-voice-processor@4.0.10` shared microphone ownership. The requested React package is also installed; direct workers are used so Porcupine and Cobra can share one persistent processor.
+- Idle audio never reaches `/api/transcribe`. After Porcupine detects the custom `friday` keyword, Cobra captures 16 kHz PCM, waits for actual speech, endpoints after 1000 ms of silence, and enforces a 40-second maximum. Only the completed command WAV goes to the existing Qwen3-ASR-0.6B service.
+- Added the explicit Friday state machine and visible microphone/status feedback for disabled, initializing, waiting, wake detected, command listening, transcribing, routing, understanding, updating, and error states.
+- A keeper engine remains subscribed during Porcupine/Cobra/downstream handoffs so the browser does not repeatedly call `getUserMedia`. Disable and component unmount unsubscribe all known engines, stop the final stream, and release both workers.
+- Added ignored `frontend/.env.local` configuration via `frontend/.env.example`, the official English `porcupine_params.pv`, and setup instructions for the missing custom Web/WASM `frontend/public/wakeword/friday.ppn`. No AccessKey was added or committed.
+- Preserved typed commands, Friday/Jarvis parser compatibility, manual Record fallback, workflow routing and clarification, multi-workflow sessions, AI undo, manual drawings, persistence, and Dagre rendering.
+- Automated verification: frontend state/lifecycle/VAD tests `7 passed`, TypeScript passed, production Vite build passed, and backend pytest `57 passed`. Browser UI showed the new `Enable Friday` control, connected backend, disabled manual microphone while Friday is active, and a clear local-configuration error without crashing.
+- Live wake detection, 20-attempt accuracy, false-trigger observation, and wake/audio latency remain blocked until the user supplies a Picovoice AccessKey and custom Friday Web `.ppn`. No values were fabricated. Configured endpoint delay is 1000 ms; live measured latency remains pending.
+- Browser limitation: listening works only while the page remains open and microphone permission is active. It is not a native/system-wide background assistant.
+
 ## 2026-10-22 — Phase 0 bootstrap
 
 - New repository created at `/home/shady/jarvis-whiteboard-demo`.

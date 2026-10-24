@@ -1,17 +1,20 @@
+import type { FridayState } from "../services/fridayState";
+
 interface CommandInputProps {
   command: string;
   busy: boolean;
   recorderState: "idle" | "recording" | "transcribing";
   autoRunVoice: boolean;
-  wakeStatus: "off" | "starting" | "armed" | "command" | "processing" | "error";
-  onWakeToggle: () => void;
+  fridayState: FridayState;
+  onFridayToggle: () => void;
   onAutoRunVoiceChange: (enabled: boolean) => void;
   onChange: (command: string) => void;
   onSubmit: () => void;
   onMicToggle: () => void;
 }
 
-export function CommandInput({ command, busy, recorderState, autoRunVoice, wakeStatus, onWakeToggle, onAutoRunVoiceChange, onChange, onSubmit, onMicToggle }: CommandInputProps) {
+export function CommandInput({ command, busy, recorderState, autoRunVoice, fridayState, onFridayToggle, onAutoRunVoiceChange, onChange, onSubmit, onMicToggle }: CommandInputProps) {
+  const fridayEnabled = fridayState !== "disabled" && fridayState !== "error";
   return <form className="command-panel" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
     <textarea
       dir="auto"
@@ -25,9 +28,9 @@ export function CommandInput({ command, busy, recorderState, autoRunVoice, wakeS
       placeholder="مثال: بين activation و welcome message ضيف Create Customer Profile"
       rows={2}
     />
-    <button className={`mic-button ${recorderState}`} type="button" aria-label={recorderState === "recording" ? "Stop recording" : "Record voice command"} disabled={busy || recorderState === "transcribing" || ["starting", "armed", "command", "processing"].includes(wakeStatus)} onClick={onMicToggle}>{recorderState === "recording" ? "⏹" : recorderState === "transcribing" ? "…" : "🎤"}</button>
+    <button className={`mic-button ${recorderState}`} type="button" aria-label={recorderState === "recording" ? "Stop recording" : "Record voice command"} title="Manual voice recording fallback" disabled={busy || recorderState === "transcribing" || fridayEnabled} onClick={onMicToggle}>{recorderState === "recording" ? "⏹" : recorderState === "transcribing" ? "…" : "🎤"}</button>
     <button type="submit" disabled={busy || !command.trim()}>{busy ? "Understanding…" : "Run Friday"}</button>
     <label className="auto-run-toggle"><input type="checkbox" checked={autoRunVoice} onChange={(event) => onAutoRunVoiceChange(event.target.checked)} /> Auto-run voice commands</label>
-    <button className={`wake-toggle ${wakeStatus}`} type="button" onClick={onWakeToggle} disabled={wakeStatus === "starting"}>{wakeStatus === "armed" || wakeStatus === "command" || wakeStatus === "processing" ? "Turn off Friday listening" : "Enable always-listening Friday"}</button>
+    <button className={`wake-toggle ${fridayState}`} type="button" onClick={onFridayToggle} disabled={fridayState === "initializing"}>{fridayEnabled ? "Disable Friday" : fridayState === "error" ? "Reset Friday" : "Enable Friday"}</button>
   </form>;
 }

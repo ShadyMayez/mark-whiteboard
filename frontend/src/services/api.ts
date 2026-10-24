@@ -56,7 +56,7 @@ export async function routeWorkflow(transcript: string, workflows: WorkflowMetad
 
 export async function transcribeAudio(audio: Blob, allowEmpty = false): Promise<TranscriptionResponse> {
   const form = new FormData();
-  form.append("audio", audio, "recording.webm");
+  form.append("audio", audio, audio.type === "audio/wav" ? "recording.wav" : "recording.webm");
   const response = await fetch(`/api/transcribe${allowEmpty ? "?allow_empty=true" : ""}`, { method: "POST", body: form });
   if (!response.ok) throw new Error(response.status === 503 ? "Voice transcription is unavailable. You can still type your command." : "Transcription failed");
   return response.json() as Promise<TranscriptionResponse>;
