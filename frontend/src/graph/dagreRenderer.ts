@@ -52,11 +52,28 @@ export class DagreRenderer implements DiagramRenderer {
     const skeleton: any[] = [];
     graph.nodes.forEach((node) => {
       const item = positioned.get(node.id)!;
+      const isDecision = node.type === "decision";
+      const isTerminal = node.type === "start" || node.type === "end";
       skeleton.push({
-        type: shapeFor(node), id: `jv-node-${node.id}`, x: item.x - item.width / 2, y: item.y - item.height / 2,
-        width: item.width, height: item.height, backgroundColor: node.type === "decision" ? "#fff4d6" : node.type === "start" || node.type === "end" ? "#f1f3f4" : "#e8f1fb",
-        fillStyle: "solid", strokeColor: "#3c4043", strokeWidth: 2, roughness: 1,
-        label: { text: item.lines.join("\n"), fontSize: item.fontSize, textAlign: "center", verticalAlign: "middle" },
+        type: shapeFor(node),
+        id: `jv-node-${node.id}`,
+        x: item.x - item.width / 2,
+        y: item.y - item.height / 2,
+        width: item.width,
+        height: item.height,
+        backgroundColor: isDecision ? "#fffbeb" : isTerminal ? "#f8fafc" : "#eff6ff",
+        fillStyle: "solid",
+        strokeColor: isDecision ? "#d97706" : isTerminal ? "#475569" : "#2563eb",
+        strokeWidth: 2,
+        roughness: 0,
+        roundness: isDecision ? null : { type: 3 },
+        label: {
+          text: item.lines.join("\n"),
+          fontSize: item.fontSize,
+          fontFamily: 2,
+          textAlign: "center",
+          verticalAlign: "middle",
+        },
       });
     });
     graph.edges.forEach((edge) => {
@@ -74,11 +91,20 @@ export class DagreRenderer implements DiagramRenderer {
       }
       const first = points[0];
       skeleton.push({
-        type: "arrow", id: `jv-edge-${edge.id}`, x: first.x, y: first.y,
+        type: "arrow",
+        id: `jv-edge-${edge.id}`,
+        x: first.x,
+        y: first.y,
         points: points.map((point) => [point.x - first.x, point.y - first.y]),
-        start: { id: `jv-node-${edge.source}` }, end: { id: `jv-node-${edge.target}` },
-        endArrowhead: "arrow", strokeWidth: 2, strokeColor: "#3c4043", strokeStyle: backEdges.has(edge.id) ? "dashed" : "solid",
-        ...(edge.label ? { label: { text: edge.label, fontSize: 15 } } : {}),
+        start: { id: `jv-node-${edge.source}` },
+        end: { id: `jv-node-${edge.target}` },
+        endArrowhead: "arrow",
+        strokeWidth: 2,
+        strokeColor: "#475569",
+        strokeStyle: backEdges.has(edge.id) ? "dashed" : "solid",
+        roughness: 0,
+        roundness: { type: 2 },
+        ...(edge.label ? { label: { text: edge.label, fontSize: 14, fontFamily: 2 } } : {}),
       });
     });
     const converted = convertToExcalidrawElements(skeleton) as ExcalidrawElement[];
@@ -89,6 +115,10 @@ export class DagreRenderer implements DiagramRenderer {
       const containerId = element.containerId as string | null;
       const nodeId = nodes.has(element.id) ? element.id.slice(8) : containerId && nodes.has(containerId) ? containerId.slice(8) : undefined;
       const edgeId = edges.has(element.id) ? element.id.slice(8) : containerId && edges.has(containerId) ? containerId.slice(8) : undefined;
+      element.roughness = 0;
+      if (element.fontFamily !== undefined || element.type === "text") {
+        element.fontFamily = 2;
+      }
       return { ...element, customData: { jarvis: true, source: "dagre", ...(nodeId ? { nodeId } : {}), ...(edgeId ? { edgeId } : {}) } } as ExcalidrawElement;
     });
   }

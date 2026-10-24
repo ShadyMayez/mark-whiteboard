@@ -46,12 +46,32 @@ export function isGraph(value: unknown): value is Graph {
 }
 
 export function summarizeGraph(graph: Graph): string {
+  if (!graph.nodes.length) return "Empty workflow.";
   const path = graph.nodes.slice(0, 8).map((node) => node.label).join(" → ");
-  const decisions = graph.nodes.filter((node) => node.type === "decision").map((node) => node.label).slice(0, 2);
-  const edgeLabels = [...new Set(graph.edges.map((edge) => edge.label).filter(Boolean))].slice(0, 4);
-  const detail = decisions.length ? ` Decisions: ${decisions.join(", ")}${edgeLabels.length ? ` (${edgeLabels.join("/")})` : ""}.` : "";
-  return `${path || "Empty workflow."}.${detail}`.replace("..", ".").slice(0, 300);
+  const nodeMap = new Map(graph.nodes.map((n, idx) => [n.id, { label: n.label, index: idx }]));
+
+  const backEdges: string[] = [];
+  for (const edge of graph.edges) {
+    const src = nodeMap.get(edge.source);
+    const tgt = nodeMap.get(edge.target);
+    if (src && tgt && tgt.index <= src.index) {
+      const condition = edge.label ? `${edge.label} ` : "";
+      backEdges.push(`${condition}loops back to ${tgt.label}`);
+    }
+  }
+
+  const loopText = backEdges.length ? ` ${backEdges.slice(0, 2).join(". ")}.` : "";
+  const decisions = graph.nodes.filter((node) => node.type === "decision").map((node) => node.label);
+  const decisionText = !backEdges.length && decisions.length ? ` Decisions: ${decisions.slice(0, 2).join(", ")}.` : "";
+
+  let result = `${path}.${loopText || decisionText}`;
+  result = result.replace(/\.\.+/g, ".").trim();
+  if (result.length > 300) {
+    result = `${result.slice(0, 297)}...`;
+  }
+  return result;
 }
+
 
 function createWorkflow(id: string, graph: Graph, graphHistory: Graph[], elements: ExcalidrawElement[]): Workflow {
   const now = new Date().toISOString();
@@ -81,9 +101,11 @@ export function loadWorkspace(): Workspace {
       const parsed = JSON.parse(stored) as Partial<Workspace>;
       if (parsed.version === 4 && Array.isArray(parsed.sessions)) {
         const sessions = parsed.sessions.filter((session): session is Session => Boolean(session && typeof session.id === "string" && Array.isArray(session.workflows) && Array.isArray(session.boardElements)) && session.workflows.every(normalizeWorkflow));
-        const activeSession = sessions.find((session) => session.id === parsed.activeSessionId) ?? sessions[0];
-        const activeWorkflow = activeSession?.workflows.find((workflow) => workflow.id === parsed.activeWorkflowId) ?? activeSession?.workflows[0];
-        return { version: 4, activeSessionId: activeSession?.id ?? null, activeWorkflowId: activeWorkflow?.id ?? null, nextSession: typeof parsed.nextSession === "number" ? parsed.nextSession : sessions.length + 1, nextWorkflow: typeof parsed.nextWorkflow === "number" ? parsed.nextWorkflow : 1, sessions };
+        if (sessions.length > 0) {
+          const activeSession = sessions.find((session) => session.id === parsed.activeSessionId) ?? sessions[0];
+          const activeWorkflow = activeSession?.workflows.find((workflow) => workflow.id === parsed.activeWorkflowId) ?? activeSession?.workflows[0];
+          return { version: 4, activeSessionId: activeSession?.id ?? null, activeWorkflowId: activeWorkflow?.id ?? null, nextSession: typeof parsed.nextSession === "number" ? parsed.nextSession : sessions.length + 1, nextWorkflow: typeof parsed.nextWorkflow === "number" ? parsed.nextWorkflow : 1, sessions };
+        }
       }
     }
     const v3 = localStorage.getItem(WORKSPACE_V3_STORAGE_KEY);
@@ -105,7 +127,8 @@ export function loadWorkspace(): Workspace {
       if (Array.isArray(elements) && elements.length > 0) return migrateWorkflows([createWorkflow("w1", emptyGraph(), [], elements)], "w1", 2);
     }
   } catch { /* corrupt storage starts as an empty workspace */ }
-  return { version: 4, activeSessionId: null, activeWorkflowId: null, nextSession: 1, nextWorkflow: 1, sessions: [] };
+  const defaultSession = createSession("s1", [], [], "Workspace Session");
+  return { version: 4, activeSessionId: defaultSession.id, activeWorkflowId: null, nextSession: 2, nextWorkflow: 1, sessions: [defaultSession] };
 }
 
 export function newSession(workspace: Workspace, title = "New Session"): { workspace: Workspace; session: Session } {

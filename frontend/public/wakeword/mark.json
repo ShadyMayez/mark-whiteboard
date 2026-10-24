@@ -1,0 +1,46 @@
+{
+  "label": "Mark",
+  "tokens": ["M", "AA1", "R", "K"],
+  "wakeKeywords": [
+    {
+      "label": "Mark",
+      "matches": [
+        { "tokens": ["M", "AA1", "R", "K"] },
+        { "tokens": ["M", "AA2", "R", "K"] },
+        { "tokens": ["M", "AA0", "R", "K"] },
+        { "tokens": ["M", "AA1", "K"] },
+        { "tokens": ["M", "AH1", "R", "K"] },
+        { "tokens": ["M", "AE1", "R", "K"] }
+      ]
+    }
+  ],
+  "stopKeywords": [
+    {
+      "label": "Mark stop",
+      "matches": [
+        { "tokens": ["M", "AA1", "R", "K", "S", "T", "AA1", "P"] },
+        { "tokens": ["M", "AA2", "R", "K", "S", "T", "AA1", "P"] },
+        { "tokens": ["M", "AA1", "R", "K", "S", "T", "AO1", "P"] },
+        { "tokens": ["M", "AA1", "K", "S", "T", "AA1", "P"] },
+        { "tokens": ["M", "AH1", "R", "K", "S", "T", "AA1", "P"] }
+      ]
+    },
+    {
+      "label": "Mark end",
+      "matches": [
+        { "tokens": ["M", "AA1", "R", "K", "EH1", "N", "D"] },
+        { "tokens": ["M", "AA2", "R", "K", "EH1", "N", "D"] },
+        { "tokens": ["M", "AA1", "K", "EH1", "N", "D"] },
+        { "tokens": ["M", "AH1", "R", "K", "EH1", "N", "D"] }
+      ]
+    },
+    {
+      "label": "Mark cancel",
+      "matches": [
+        { "tokens": ["M", "AA1", "R", "K", "K", "AE1", "N", "S", "AH0", "L"] },
+        { "tokens": ["M", "AA2", "R", "K", "K", "AE1", "N", "S", "AH1", "L"] },
+        { "tokens": ["M", "AA1", "K", "K", "AE1", "N", "S", "AH0", "L"] }
+      ]
+    }
+  ]
+}

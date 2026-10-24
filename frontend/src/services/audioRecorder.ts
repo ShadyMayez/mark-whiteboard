@@ -1,24 +1,91 @@
+import { ElevenLabsRealtimeSession } from "./elevenlabsRealtime";
+import { encodeWav } from "./wakeListener";
+
 export type RecorderState = "idle" | "recording" | "transcribing";
 
-export function supportedAudioMimeType(): string | undefined {
-  if (typeof MediaRecorder === "undefined") return undefined;
-  return ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg"].find((type) => MediaRecorder.isTypeSupported(type));
+export interface ManualRecordingResult {
+  audio: Blob;
+  transcript: string;
 }
 
-export async function recordAudio(onState: (state: RecorderState) => void): Promise<Blob> {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") throw new Error("Microphone access is required for voice input.");
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const mimeType = supportedAudioMimeType();
-  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-  const chunks: BlobPart[] = [];
+let activeStopper: (() => Promise<void>) | null = null;
+
+export async function recordAudio(
+  onState: (state: RecorderState) => void,
+  onPartial?: (text: string) => void,
+): Promise<ManualRecordingResult> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Microphone access is required for voice input.");
+  }
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, sampleRate: 16000, echoCancellation: true, noiseSuppression: true },
+  });
+
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const audioContext = new AudioCtx({ sampleRate: 16000 });
+
+  const source = audioContext.createMediaStreamSource(stream);
+  const processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+  const scribe = new ElevenLabsRealtimeSession({
+    onPartialTranscript: (text) => onPartial?.(text),
+    onError: (err) => console.warn("[Manual Record] Scribe error:", err.message),
+  });
+
+  const recordedChunks: Float32Array[] = [];
+
+  processor.onaudioprocess = (e) => {
+    const channelData = e.inputBuffer.getChannelData(0);
+    const frame = new Float32Array(channelData);
+    recordedChunks.push(frame);
+    scribe.sendAudioFrame(frame);
+  };
+
+  source.connect(processor);
+  processor.connect(audioContext.destination);
+
+  await scribe.connect().catch((err) => {
+    console.warn("[Manual Record] Scribe connect warning:", err);
+  });
+
   onState("recording");
-  return new Promise<Blob>((resolve, reject) => {
-    recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
-    recorder.onerror = () => { stream.getTracks().forEach((track) => track.stop()); reject(new Error("Recording failed")); };
-    recorder.onstop = () => { stream.getTracks().forEach((track) => track.stop()); resolve(new Blob(chunks, { type: recorder.mimeType || "audio/webm" })); };
-    recorder.start();
-    (recordAudio as typeof recordAudio & { stop?: () => void }).stop = () => recorder.stop();
+
+  return new Promise<ManualRecordingResult>((resolve, reject) => {
+    activeStopper = async () => {
+      activeStopper = null;
+      try {
+        onState("transcribing");
+        processor.disconnect();
+        source.disconnect();
+        stream.getTracks().forEach((track) => track.stop());
+        await audioContext.close().catch(() => undefined);
+
+        let transcript = "";
+        try {
+          transcript = await scribe.commitAndFinalize(4000);
+        } catch (err) {
+          console.warn("[Manual Record] Scribe finalize error:", err);
+        }
+
+        const totalLength = recordedChunks.reduce((acc, c) => acc + c.length, 0);
+        const merged = new Float32Array(totalLength);
+        let offset = 0;
+        for (const c of recordedChunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+
+        const audio = encodeWav(merged, 16000);
+        resolve({ audio, transcript });
+      } catch (err) {
+        scribe.close();
+        reject(err);
+      }
+    };
   });
 }
 
-export function stopRecording(): void { (recordAudio as typeof recordAudio & { stop?: () => void }).stop?.(); }
+export function stopRecording(): void {
+  activeStopper?.();
+}

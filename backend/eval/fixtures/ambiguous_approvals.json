@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "title": "Dual Approval Workflow",
+  "next_node": 6,
+  "next_edge": 5,
+  "nodes": [
+    {"id": "n1", "type": "start", "label": "Start"},
+    {"id": "n2", "type": "process", "label": "Submit Application"},
+    {"id": "n3", "type": "decision", "label": "Finance Approval?"},
+    {"id": "n4", "type": "decision", "label": "HR Approval?"},
+    {"id": "n5", "type": "end", "label": "End"}
+  ],
+  "edges": [
+    {"id": "e1", "source": "n1", "target": "n2"},
+    {"id": "e2", "source": "n2", "target": "n3"},
+    {"id": "e3", "source": "n3", "target": "n4", "label": "Yes"},
+    {"id": "e4", "source": "n4", "target": "n5", "label": "Yes"}
+  ]
+}

@@ -1,0 +1,260 @@
+{
+  "$defs": {
+    "PlannedNewEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "title": "To",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "title": "PlannedNewEdge",
+      "type": "object"
+    },
+    "PlannedNewNode": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "start",
+            "process",
+            "decision",
+            "end"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "type",
+        "label"
+      ],
+      "title": "PlannedNewNode",
+      "type": "object"
+    },
+    "PlannedOperation": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "description": "The single requested graph operation",
+          "enum": [
+            "add_step",
+            "insert_between",
+            "connect",
+            "disconnect",
+            "rename",
+            "remove",
+            "set_edge_label"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Existing target node label; use only for rename or remove",
+          "title": "Ref"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Existing source/predecessor node label; required for add_step, insert_between, connect, disconnect, and set_edge_label",
+          "title": "From"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Existing destination/successor node label; required for insert_between, connect, disconnect, and set_edge_label",
+          "title": "To"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New node label for add_step/insert_between, or replacement node label for rename; never an edge label",
+          "title": "Label"
+        },
+        "node_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "start",
+                "process",
+                "decision",
+                "end"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Type of a newly added node; normally process",
+          "title": "Node Type"
+        },
+        "edge_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Arrow label for connect or set_edge_label, such as Failed, Retry, Yes, or No",
+          "title": "Edge Label"
+        },
+        "reconnect": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For remove only: whether to reconnect predecessors to successors",
+          "title": "Reconnect"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "PlannedOperation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "intent": {
+      "enum": [
+        "new_diagram",
+        "modify_diagram",
+        "clarification"
+      ],
+      "title": "Intent",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Title"
+    },
+    "new_nodes": {
+      "items": {
+        "$ref": "#/$defs/PlannedNewNode"
+      },
+      "title": "New Nodes",
+      "type": "array"
+    },
+    "new_edges": {
+      "items": {
+        "$ref": "#/$defs/PlannedNewEdge"
+      },
+      "title": "New Edges",
+      "type": "array"
+    },
+    "operations": {
+      "items": {
+        "$ref": "#/$defs/PlannedOperation"
+      },
+      "title": "Operations",
+      "type": "array"
+    },
+    "question": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Question"
+    },
+    "reply": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reply"
+    }
+  },
+  "required": [
+    "intent"
+  ],
+  "title": "AIPlan",
+  "type": "object"
+}

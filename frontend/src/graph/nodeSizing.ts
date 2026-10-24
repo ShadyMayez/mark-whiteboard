@@ -8,7 +8,7 @@ export interface NodeSize {
 }
 
 const FONT_SIZE = 16;
-const FONT = `${FONT_SIZE}px Assistant, system-ui, sans-serif`;
+const FONT = `${FONT_SIZE}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 const LINE_HEIGHT = 22;
 
 function textWidth(text: string): number {

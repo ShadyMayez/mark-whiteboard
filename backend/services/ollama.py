@@ -4,7 +4,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from config import LLM_KEEP_ALIVE, LLM_MODEL, OLLAMA_URL
+from config import LLM_KEEP_ALIVE, OLLAMA_MODEL, OLLAMA_URL
 from models.ai_response import AIPlan
 from models.graph import Graph
 from services.graph_prompt import serialize_graph_for_prompt
@@ -31,7 +31,7 @@ def _strict_output_schema() -> dict:
 
 
 class OllamaService:
-    def __init__(self, model: str = LLM_MODEL, base_url: str = OLLAMA_URL) -> None:
+    def __init__(self, model: str = OLLAMA_MODEL, base_url: str = OLLAMA_URL) -> None:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.system_prompt = (Path(__file__).parents[1] / "prompts" / "graph_system_prompt.txt").read_text(encoding="utf-8")

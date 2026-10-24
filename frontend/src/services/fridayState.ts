@@ -1,9 +1,8 @@
-export type FridayState =
+export type WakeState =
   | "disabled"
   | "initializing"
   | "waiting"
-  | "wake_detected"
-  | "listening_command"
+  | "recording_command"
   | "transcribing"
   | "routing"
   | "understanding"
@@ -11,12 +10,13 @@ export type FridayState =
   | "clarification"
   | "error";
 
-const transitions: Record<FridayState, readonly FridayState[]> = {
+export type FridayState = WakeState;
+
+const transitions: Record<WakeState, readonly WakeState[]> = {
   disabled: ["initializing", "error"],
   initializing: ["waiting", "error", "disabled"],
-  waiting: ["wake_detected", "error", "disabled"],
-  wake_detected: ["listening_command", "error", "disabled"],
-  listening_command: ["transcribing", "waiting", "error", "disabled"],
+  waiting: ["recording_command", "error", "disabled"],
+  recording_command: ["transcribing", "waiting", "error", "disabled"],
   transcribing: ["routing", "waiting", "error", "disabled"],
   routing: ["understanding", "clarification", "waiting", "error", "disabled"],
   understanding: ["updating", "clarification", "waiting", "error", "disabled"],
@@ -25,11 +25,14 @@ const transitions: Record<FridayState, readonly FridayState[]> = {
   error: ["initializing", "waiting", "disabled"],
 };
 
-export function canTransitionFriday(from: FridayState, to: FridayState): boolean {
+export function canTransitionWakeState(from: WakeState, to: WakeState): boolean {
   return from === to || transitions[from].includes(to);
 }
 
-export function transitionFriday(from: FridayState, to: FridayState): FridayState {
-  if (!canTransitionFriday(from, to)) throw new Error(`Invalid Friday transition: ${from} -> ${to}`);
+export function transitionWakeState(from: WakeState, to: WakeState): WakeState {
+  if (!canTransitionWakeState(from, to)) throw new Error(`Invalid wake transition: ${from} -> ${to}`);
   return to;
 }
+
+export const canTransitionFriday = canTransitionWakeState;
+export const transitionFriday = transitionWakeState;

@@ -1,1 +1,19 @@
-F R AY1 D IY0 :1.0 #0.25 @FRIDAY
+M AA1 R K :3.0 #0.10 @Mark
+M AA2 R K :3.0 #0.10 @Mark
+M AA0 R K :3.0 #0.10 @Mark
+M AA1 K :3.0 #0.10 @Mark
+M AH1 R K :3.0 #0.10 @Mark
+M AE1 R K :3.0 #0.10 @Mark
+M AA1 R K S T AA1 P :1.5 #0.25 @Mark stop
+M AA2 R K S T AA1 P :1.5 #0.25 @Mark stop
+M AA1 R K S T AO1 P :1.5 #0.25 @Mark stop
+M AA1 K S T AA1 P :1.5 #0.25 @Mark stop
+M AH1 R K S T AA1 P :1.5 #0.25 @Mark stop
+M AA1 R K EH1 N D :1.5 #0.25 @Mark end
+M AA2 R K EH1 N D :1.5 #0.25 @Mark end
+M AA1 K EH1 N D :1.5 #0.25 @Mark end
+M AH1 R K EH1 N D :1.5 #0.25 @Mark end
+M AA1 R K K AE1 N S AH0 L :1.5 #0.25 @Mark cancel
+M AA2 R K K AE1 N S AH1 L :1.5 #0.25 @Mark cancel
+M AA1 K K AE1 N S AH0 L :1.5 #0.25 @Mark cancel
+

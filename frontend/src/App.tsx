@@ -9,7 +9,7 @@ import { dagreRenderer } from "./graph/dagreRenderer";
 import { getHealth, interpretCommand, parseCommand, routeWorkflow, transcribeAudio, type HealthResponse } from "./services/api";
 import { recordAudio, stopRecording, type RecorderState } from "./services/audioRecorder";
 import type { FridayState } from "./services/fridayState";
-import { FridayAssistant, type FridayCaptureMetrics } from "./services/wakeListener";
+import { FridayAssistant, cleanFridayTranscript, type FridayCaptureMetrics } from "./services/wakeListener";
 import { emptyGraph, loadWorkspace, MAX_HISTORY, newSession, newWorkflow, summarizeGraph, WORKSPACE_STORAGE_KEY, type Session, type Workflow, type Workspace } from "./workspace";
 import "./styles.css";
 
@@ -31,7 +31,13 @@ function offsetElements(elements: readonly ExcalidrawElement[], dx: number, dy =
 function elementBounds(elements: readonly ExcalidrawElement[]) {
   return elements.reduce((bounds, element) => ({ left: Math.min(bounds.left, element.x), right: Math.max(bounds.right, element.x + element.width) }), { left: Infinity, right: -Infinity });
 }
-const defaultExcalidrawAppState = { gridModeEnabled: true, zenModeEnabled: true } as const;
+const defaultExcalidrawAppState = {
+  gridModeEnabled: true,
+  zenModeEnabled: true,
+  currentItemFontFamily: 2,
+  currentItemRoughness: 0,
+  currentItemStrokeWidth: 2,
+} as const;
 type CommandOutcome = "applied" | "route_clarification" | "clarification" | "failed";
 
 async function renderSession(session: Session, workflows = session.workflows): Promise<ExcalidrawElement[]> {
@@ -70,7 +76,43 @@ export function App() {
   const [creatingNew, setCreatingNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recorderState, setRecorderState] = useState<RecorderState>("idle");
+  const [fridayDuration, setFridayDuration] = useState<number>(0);
+  const [showTextInput, setShowTextInput] = useState(false);
+  const fridayTimerRef = useRef<number | null>(null);
   const saveTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "/" && !["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName)) {
+        e.preventDefault();
+        setShowTextInput((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
+  useEffect(() => {
+    if (fridayState === "recording_command") {
+      setFridayDuration(0);
+      const started = performance.now();
+      fridayTimerRef.current = window.setInterval(() => {
+        setFridayDuration(Math.floor((performance.now() - started) / 1000));
+      }, 1000);
+    } else {
+      if (fridayTimerRef.current !== null) {
+        window.clearInterval(fridayTimerRef.current);
+        fridayTimerRef.current = null;
+      }
+      setFridayDuration(0);
+    }
+    return () => {
+      if (fridayTimerRef.current !== null) {
+        window.clearInterval(fridayTimerRef.current);
+        fridayTimerRef.current = null;
+      }
+    };
+  }, [fridayState]);
   const voicePipelineStartedAt = useRef<number | null>(null);
   const fridayAssistant = useRef<FridayAssistant | null>(null);
   const runCommandRef = useRef<(command: string) => Promise<CommandOutcome>>(async () => "failed");
@@ -105,34 +147,60 @@ export function App() {
   }, [api, activeSession?.id]);
 
   const commitExistingWorkflow = async (workflow: Workflow, nextGraph: Graph, addHistory: boolean, fromFriday = false) => {
-    if (!activeSession) return;
     if (fromFriday) setFridayState("updating");
     setStatus("rendering"); setVoiceStage((current) => current ? "updating" : null);
-    const updated: Workflow = { ...workflow, title: nextGraph.title || workflow.title, summary: summarizeGraph(nextGraph), graph: nextGraph, graphHistory: addHistory && !sameGraph(workflow.graph, nextGraph) ? [...workflow.graphHistory, workflow.graph].slice(-MAX_HISTORY) : workflow.graphHistory, updatedAt: new Date().toISOString() };
-    const updatedSession = { ...activeSession, workflows: activeSession.workflows.map((item) => item.id === workflow.id ? updated : item) };
-    const elements = await renderSession(updatedSession, updatedSession.workflows);
-    setWorkspace((current) => ({ ...current, activeSessionId: activeSession.id, activeWorkflowId: workflow.id, sessions: current.sessions.map((session) => session.id === activeSession.id ? { ...updatedSession, boardElements: elements } : session) }));
-    setCreatingNew(false); setSessionBoardElements(activeSession.id, elements);
-    api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, animate: true });
-    setStatus("idle");
+    try {
+      const targetSession = activeSession ?? workspace.sessions.find((s) => s.workflows.some((w) => w.id === workflow.id)) ?? workspace.sessions[0];
+      if (!targetSession) return;
+      const updated: Workflow = { ...workflow, title: nextGraph.title || workflow.title, summary: summarizeGraph(nextGraph), graph: nextGraph, graphHistory: addHistory && !sameGraph(workflow.graph, nextGraph) ? [...workflow.graphHistory, workflow.graph].slice(-MAX_HISTORY) : workflow.graphHistory, updatedAt: new Date().toISOString() };
+      const updatedSession = { ...targetSession, workflows: targetSession.workflows.map((item) => item.id === workflow.id ? updated : item) };
+      const elements = await renderSession(updatedSession, updatedSession.workflows);
+      setWorkspace((current) => ({ ...current, activeSessionId: targetSession.id, activeWorkflowId: workflow.id, sessions: current.sessions.map((session) => session.id === targetSession.id ? { ...updatedSession, boardElements: elements } : session) }));
+      setCreatingNew(false); setSessionBoardElements(targetSession.id, elements);
+      api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, animate: true });
+    } catch (reason) {
+      console.error("Failed to commit existing workflow", reason);
+    } finally {
+      setStatus("idle");
+    }
   };
 
   const commitNewWorkflow = async (nextGraph: Graph, fromFriday = false) => {
-    if (!activeSession) return;
     if (fromFriday) setFridayState("updating");
     setStatus("rendering"); setVoiceStage((current) => current ? "updating" : null);
-    const managed = await dagreRenderer.render(nextGraph);
-    const added = newWorkflow(workspace, nextGraph, managed, activeSession.id);
-    const newSessionState = added.workspace.sessions.find((session) => session.id === activeSession.id)!;
-    const elements = await renderSession(newSessionState, newSessionState.workflows);
-    setWorkspace((current) => ({ ...added.workspace, sessions: added.workspace.sessions.map((session) => session.id === activeSession.id ? { ...session, boardElements: elements } : session) }));
-    setCreatingNew(false); setSessionBoardElements(activeSession.id, elements); api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, animate: true }); setStatus("idle");
+    try {
+      const managed = await dagreRenderer.render(nextGraph);
+      const targetSessionId = activeSession?.id ?? workspace.sessions[0]?.id ?? "s1";
+      const added = newWorkflow(workspace, nextGraph, managed, targetSessionId);
+      const effectiveSessionId = added.workspace.activeSessionId ?? targetSessionId;
+      const newSessionState = added.workspace.sessions.find((session) => session.id === effectiveSessionId) ?? added.workspace.sessions[0];
+      if (newSessionState) {
+        const elements = await renderSession(newSessionState, newSessionState.workflows);
+        setWorkspace({
+          ...added.workspace,
+          sessions: added.workspace.sessions.map((session) => session.id === newSessionState.id ? { ...session, boardElements: elements } : session),
+        });
+        setCreatingNew(false);
+        setSessionBoardElements(newSessionState.id, elements);
+        api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+        if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, animate: true });
+      }
+    } catch (reason) {
+      console.error("Failed to render/commit new workflow", reason);
+    } finally {
+      setStatus("idle");
+    }
   };
 
   const executeCommand = async (transcript: string, target: Workflow | null, fromFriday = false): Promise<CommandOutcome> => {
     const result = await interpretCommand(transcript, target?.graph ?? emptyGraph());
-    if (result.status === "clarification") { setClarification(result.question ?? "Friday needs clarification."); setStatus("idle"); if (fromFriday) setFridayState("clarification"); return "clarification"; }
-    if (result.status !== "applied" || !result.graph) { setError("Friday couldn't apply that change."); setStatus("idle"); return "failed"; }
+    if (result.status === "clarification") { setClarification(result.question ?? "Mark needs clarification."); setStatus("idle"); if (fromFriday) setFridayState("clarification"); return "clarification"; }
+    if (result.status !== "applied" || !result.graph) {
+      const errorMsg = result.errors.includes("AI planner is unavailable.") ? "AI planner is unavailable." : "I couldn't apply that workflow change.";
+      setError(errorMsg);
+      setStatus("idle");
+      return "failed";
+    }
     const renderStartedAt = performance.now();
     if (target) await commitExistingWorkflow(target, result.graph, true, fromFriday); else await commitNewWorkflow(result.graph, fromFriday);
     if (voicePipelineStartedAt.current !== null) {
@@ -161,7 +229,7 @@ export function App() {
       const outcome = await executeCommand(transcript, target, fromFriday);
       setVoiceStage((current) => current && outcome === "applied" ? "done" : null);
       return outcome;
-    } catch (reason: unknown) { console.error("Friday command failed", reason); setError("Friday is unavailable. Please try again."); setStatus("idle"); return "failed"; }
+    } catch (reason: unknown) { console.error("Mark command failed", reason); setError("Mark is unavailable. Please try again."); setStatus("idle"); return "failed"; }
   };
   runCommandRef.current = (nextCommand) => runCommand(nextCommand, true);
 
@@ -171,54 +239,122 @@ export function App() {
     if (assistant) await assistant.disable(); else setFridayState("disabled");
   };
 
-  const processFridayCommand = async (audio: Blob, captureMetrics: FridayCaptureMetrics) => {
-    voicePipelineStartedAt.current = performance.now(); setVoiceStage("transcribing");
+  const processFridayCommand = async (audio: Blob, captureMetrics: FridayCaptureMetrics, realtimeTranscript?: string) => {
+    voicePipelineStartedAt.current = performance.now();
+    setVoiceStage("transcribing");
     try {
-      const result = await transcribeAudio(audio);
-      setVoiceMetrics({ asrMs: result.duration_ms, ...captureMetrics }); setRawTranscript(result.text);
-      const parsed = await parseCommand(result.text);
-      setParsedTranscript(parsed.command); setCommand(parsed.command);
-      if (!parsed.command) { setClarification(parsed.clarification ?? "I didn't catch a command."); setVoiceStage(null); await fridayAssistant.current?.rearm(); return; }
-      const outcome = await runCommandRef.current(parsed.command);
+      let rawText = realtimeTranscript;
+      let durationMs = captureMetrics.commandAudioMs;
+      if (!rawText) {
+        const result = await transcribeAudio(audio);
+        rawText = result.text;
+        durationMs = result.duration_ms;
+      }
+      setVoiceMetrics({ asrMs: durationMs, ...captureMetrics });
+      setRawTranscript(rawText);
+      const cleaned = cleanFridayTranscript(rawText);
+      setParsedTranscript(cleaned);
+      setCommand(cleaned);
+      if (!cleaned) {
+        setClarification("I didn't catch a command.");
+        setVoiceStage(null);
+        await fridayAssistant.current?.rearm();
+        return;
+      }
+      const outcome = await runCommandRef.current(cleaned);
       if (outcome !== "route_clarification") await fridayAssistant.current?.rearm();
     } catch (reason) {
-      console.error("Friday command transcription failed", reason); setFridayState("error"); setVoiceStage(null); voicePipelineStartedAt.current = null;
+      console.error("Mark command transcription failed", reason);
+      setFridayState("error");
+      setVoiceStage(null);
+      voicePipelineStartedAt.current = null;
       setError(reason instanceof Error ? reason.message : "Voice transcription is unavailable. You can still type your command.");
       await fridayAssistant.current?.rearm();
     }
   };
 
-  const toggleFriday = async () => {
-    if (fridayAssistant.current) { await disableFriday(); return; }
-    setError(null);
+  const startMarkAssistant = async () => {
+    if (fridayAssistant.current) {
+      if (fridayAssistant.current.currentState === "disabled" || fridayAssistant.current.currentState === "error") {
+        await fridayAssistant.current.enable().catch(() => undefined);
+      }
+      return;
+    }
     const assistant = new FridayAssistant({
       onState: setFridayState,
       onCommand: processFridayCommand,
-      onNoSpeech: () => { setMessage("Friday did not hear a command. Waiting for Friday again."); setVoiceStage(null); },
-      onError: (reason) => { console.info("Friday wake listener unavailable:", reason.message); setError(reason.message); },
+      onPartialTranscript: (text) => {
+        if (text) {
+          setCommand(text);
+        }
+      },
+      onCancel: () => {
+        setMessage("Command cancelled. Waiting for Mark…");
+        setVoiceStage(null);
+      },
+      onMaxTimeout: () => {
+        setMessage("Recording reached maximum duration.");
+      },
+      onNoSpeech: () => {
+        setMessage("Mark did not hear a command. Waiting for Mark again.");
+        setVoiceStage(null);
+      },
+      onError: (reason) => {
+        console.info("Mark wake listener error:", reason.message);
+        if (reason.message.includes("Microphone access was denied") || reason.message.includes("permission")) {
+          setError("Microphone permission required for Mark voice control.");
+        }
+      },
     });
     fridayAssistant.current = assistant;
-    await assistant.enable();
+    try {
+      await assistant.enable();
+    } catch (err) {
+      console.warn("Auto-start Mark assistant deferred:", err);
+    }
   };
 
-  useEffect(() => () => { void fridayAssistant.current?.disable(); fridayAssistant.current = null; }, []);
+  useEffect(() => {
+    void startMarkAssistant();
+    const handleGesture = () => {
+      if (!fridayAssistant.current || fridayAssistant.current.currentState === "disabled" || fridayAssistant.current.currentState === "error") {
+        void startMarkAssistant();
+      }
+    };
+    window.addEventListener("click", handleGesture);
+    window.addEventListener("keydown", handleGesture);
+    return () => {
+      window.removeEventListener("click", handleGesture);
+      window.removeEventListener("keydown", handleGesture);
+      void fridayAssistant.current?.disable();
+      fridayAssistant.current = null;
+    };
+  }, []);
 
-  const chooseWorkflow = async (workflowId: string) => { const target = activeSession?.workflows.find((item) => item.id === workflowId); if (!target || !pendingTranscript) return; const fromFriday = fridayState === "routing" || fridayState === "clarification"; setWorkspace((current) => ({ ...current, activeWorkflowId: workflowId })); setStatus("understanding"); setVoiceStage((current) => current ? "understanding" : null); if (fromFriday) setFridayState("understanding"); setClarification(null); setRouteCandidates([]); try { const outcome = await executeCommand(pendingTranscript, target, fromFriday); setVoiceStage((current) => current && outcome === "applied" ? "done" : null); if (fromFriday && outcome !== "route_clarification") await fridayAssistant.current?.rearm(); } catch (reason) { console.error(reason); setError("Friday is unavailable. Please try again."); setStatus("idle"); if (fromFriday) await fridayAssistant.current?.rearm(); } };
+  const chooseWorkflow = async (workflowId: string) => { const target = activeSession?.workflows.find((item) => item.id === workflowId); if (!target || !pendingTranscript) return; const fromFriday = fridayState === "routing" || fridayState === "clarification"; setWorkspace((current) => ({ ...current, activeWorkflowId: workflowId })); setStatus("understanding"); setVoiceStage((current) => current ? "understanding" : null); if (fromFriday) setFridayState("understanding"); setClarification(null); setRouteCandidates([]); try { const outcome = await executeCommand(pendingTranscript, target, fromFriday); setVoiceStage((current) => current && outcome === "applied" ? "done" : null); if (fromFriday && outcome !== "route_clarification") await fridayAssistant.current?.rearm(); } catch (reason) { console.error(reason); setError("Mark is unavailable. Please try again."); setStatus("idle"); if (fromFriday) await fridayAssistant.current?.rearm(); } };
   const toggleRecording = async () => {
     if (recorderState === "recording") { voicePipelineStartedAt.current = performance.now(); stopRecording(); return; }
     if (recorderState !== "idle" || status !== "idle") return;
     try {
       setError(null); setVoiceStage("listening");
-      const recording = await recordAudio(setRecorderState);
+      const recording = await recordAudio(setRecorderState, (partial) => {
+        if (partial) setCommand(partial);
+      });
       setRecorderState("transcribing"); setVoiceStage("transcribing");
-      const result = await transcribeAudio(recording);
-      setVoiceMetrics({ asrMs: result.duration_ms });
-      setRawTranscript(result.text);
-      const parsed = await parseCommand(result.text);
+      let text = recording.transcript?.trim() ?? "";
+      let durationMs = 0;
+      if (!text) {
+        const result = await transcribeAudio(recording.audio);
+        text = result.text;
+        durationMs = result.duration_ms;
+      }
+      setVoiceMetrics({ asrMs: durationMs });
+      setRawTranscript(text);
+      const parsed = await parseCommand(text);
       setParsedTranscript(parsed.command);
       setCommand(parsed.command);
       if (!parsed.command) { setClarification(parsed.clarification ?? "I didn't catch a command."); setMessage(""); setVoiceStage(null); return; }
-      setError(null); setMessage(autoRunVoice ? "Transcript captured. Running Friday…" : "Transcript ready. Review it, then click Run Friday.");
+      setError(null); setMessage(autoRunVoice ? "Transcript captured. Running Mark…" : "Transcript ready. Review it, then click Run Mark.");
       if (autoRunVoice) await runCommand(parsed.command);
     } catch (reason: unknown) {
       console.error("Voice transcription failed", reason);
@@ -238,15 +374,177 @@ export function App() {
   const triggerHistory = (testId: "button-undo" | "button-redo") => document.querySelector<HTMLButtonElement>(`.excalidraw [data-testid="${testId}"]`)?.click();
   const backendStatus = health ? "Connected" : healthError ? "Disconnected" : "Checking…"; const busy = status !== "idle";
   const stageLabel = voiceStage === "listening" ? "Listening…" : voiceStage === "transcribing" ? "Transcribing…" : voiceStage === "understanding" ? "Understanding…" : voiceStage === "choosing" ? "Choosing workflow…" : voiceStage === "updating" ? "Updating workflow…" : voiceStage === "done" ? "Done" : null;
-  const fridayLabel: Record<FridayState, string> = { disabled: "Friday listening is off", initializing: "Starting local Friday listener…", waiting: 'Waiting for "Friday"…', wake_detected: "Friday detected", listening_command: "Friday is listening…", transcribing: "Transcribing…", routing: "Choosing workflow…", understanding: "Understanding…", updating: "Updating…", clarification: "Friday needs your choice…", error: "Friday listening unavailable" };
 
-  return <main className="app-shell"><header className="topbar"><div className="brand"><h1>Friday</h1><span>Voice-to-Whiteboard Demo</span>{activeSession && <small>{activeSession.title}</small>}</div><div className="backend-status" aria-label={`Backend ${backendStatus}`}><span>Backend</span><span className={`status-dot ${health ? "connected" : healthError ? "disconnected" : "checking"}`} /><strong className={health ? "connected" : healthError ? "disconnected" : "checking"}>{backendStatus}</strong></div><div className="history-controls"><button type="button" aria-label="Undo AI Change" disabled={!activeWorkflow?.graphHistory.length || busy} onClick={() => void undoAiChange()}>↶ <span>AI</span></button><button type="button" aria-label="Undo" onClick={() => triggerHistory("button-undo")}>↶</button><button type="button" aria-label="Redo" onClick={() => triggerHistory("button-redo")}>↷</button></div><button className="clear-board" type="button" disabled={!activeWorkflow} onClick={clearWorkflow}>Clear Workflow</button></header>
-    <div className={`wake-indicator ${fridayState}`} role="status" aria-live="polite"><span className="wake-mic">🎤</span><strong>{fridayLabel[fridayState]}</strong>{fridayState !== "disabled" && fridayState !== "error" && <span className="live-dot" />}</div>
-    {(error || clarification || message || busy || stageLabel) && <div className={error ? "error-banner" : clarification ? "clarification-banner" : "diagram-status"}><span>{error ?? clarification ?? stageLabel ?? (busy ? (status === "understanding" ? "Friday is routing and understanding…" : "Updating workflow…") : message)}</span>{clarification && routeCandidates.length > 0 && <div className="workflow-choices">{routeCandidates.map((id) => { const item = activeSession?.workflows.find((workflow) => workflow.id === id); return item ? <button key={id} onClick={() => void chooseWorkflow(id)}>{item.title}</button> : null; })}</div>}</div>}
-    {rawTranscript && <div className="transcript-banner"><span><strong>You said:</strong> {rawTranscript}</span>{parsedTranscript && <span><strong>Friday command:</strong> {parsedTranscript}</span>}</div>}
-    {lastCommand && <div className="last-command"><strong>Last command:</strong> {lastCommand}</div>}
-    {voiceMetrics && <div className="voice-metrics">{voiceMetrics.wakeToListeningMs !== undefined && <span>Wake handoff {Math.round(voiceMetrics.wakeToListeningMs)} ms</span>}{voiceMetrics.commandAudioMs !== undefined && <span>Audio {Math.round(voiceMetrics.commandAudioMs)} ms</span>}{voiceMetrics.endpointDelayMs !== undefined && <span>Endpoint {Math.round(voiceMetrics.endpointDelayMs)} ms</span>}<span>ASR {Math.round(voiceMetrics.asrMs)} ms</span>{voiceMetrics.plannerMs !== undefined && <span>Planner {Math.round(voiceMetrics.plannerMs)} ms</span>}{voiceMetrics.renderMs !== undefined && <span>Render {Math.round(voiceMetrics.renderMs)} ms</span>}{voiceMetrics.totalMs !== undefined && <span>Total {Math.round(voiceMetrics.totalMs)} ms</span>}</div>}
-    <div className="workspace-layout"><aside className="workflow-sidebar" aria-label="Sessions"><div className="sidebar-heading"><strong>Sessions</strong><span>{workspace.sessions.length}</span></div><div className="session-list">{workspace.sessions.map((session) => <div className="session-row" key={session.id}><button className={`session-card ${session.id === workspace.activeSessionId ? "active" : ""}`} onClick={() => switchSession(session)}><strong>{session.title}</strong><small>{session.workflows.length} workflows</small></button><button className="card-menu" aria-label={`Session menu for ${session.title}`} onClick={(event) => { event.stopPropagation(); deleteSession(session.id); }}>⋮</button></div>)}</div>{activeSession && <><div className="sidebar-subheading">Workflows in this session</div><div className="workflow-list">{activeSession.workflows.map((workflow) => <div className="workflow-row" key={workflow.id}><button className={`workflow-card ${workflow.id === workspace.activeWorkflowId && !creatingNew ? "active" : ""}`} onClick={() => switchWorkflow(workflow.id)}><strong>{workflow.title}</strong><span>{workflow.summary}</span><small>{workflow.graph.nodes.length} nodes</small></button><button className="card-menu" aria-label={`Workflow menu for ${workflow.title}`} onClick={(event) => { event.stopPropagation(); deleteWorkflow(workflow.id); }}>⋮</button></div>)}</div><button className={`new-workflow ${creatingNew ? "active" : ""}`} onClick={beginNewWorkflow}>+ New Workflow</button></>}<button className="new-session" onClick={beginNewSession}>+ New Session</button></aside>
-      <section className="whiteboard" aria-label="Whiteboard"><div className="active-workflow-title">{creatingNew ? "New workflow in session" : activeSession ? `${activeSession.title} · ${activeSession.workflows.length} workflows` : "No session yet"}</div><Excalidraw key={creatingNew ? `new-${activeSession?.id ?? "session"}` : activeSession?.id ?? "empty"} initialData={{ elements: activeSession?.boardElements ?? [], appState: defaultExcalidrawAppState }} excalidrawAPI={setApi} onChange={(next) => { if (activeSession) setSessionBoardElements(activeSession.id, next as ExcalidrawElement[]); }} /></section></div>
-    <CommandInput command={command} busy={busy} recorderState={recorderState} autoRunVoice={autoRunVoice} fridayState={fridayState} onFridayToggle={() => void toggleFriday()} onAutoRunVoiceChange={setAutoRunVoice} onChange={setCommand} onSubmit={() => void runCommand()} onMicToggle={() => void toggleRecording()} /></main>;
+  const stopMark = async () => {
+    if (fridayAssistant.current?.currentState === "recording_command") {
+      await fridayAssistant.current.cancel();
+    } else if (recorderState === "recording") {
+      stopRecording();
+      setRecorderState("idle");
+    }
+    setStatus("idle");
+    setVoiceStage(null);
+    setFridayState("waiting");
+    await fridayAssistant.current?.rearm();
+    setMessage("");
+  };
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <h1>Mark</h1>
+          <span>Voice-to-Whiteboard Demo</span>
+          {activeSession && <small>{activeSession.title}</small>}
+        </div>
+        <div className="backend-status" aria-label={`Backend ${backendStatus}`}>
+          <span>Backend</span>
+          <span className={`status-dot ${health ? "connected" : healthError ? "disconnected" : "checking"}`} />
+          <strong className={health ? "connected" : healthError ? "disconnected" : "checking"}>{backendStatus}</strong>
+        </div>
+        <div className="history-controls">
+          <button type="button" aria-label="Undo AI Change" disabled={!activeWorkflow?.graphHistory.length || busy} onClick={() => void undoAiChange()}>
+            ↶ <span>AI</span>
+          </button>
+          <button type="button" aria-label="Undo" onClick={() => triggerHistory("button-undo")}>↶</button>
+          <button type="button" aria-label="Redo" onClick={() => triggerHistory("button-redo")}>↷</button>
+        </div>
+        <button
+          className="type-cmd-btn"
+          type="button"
+          title="Type a command manually (or press /)"
+          onClick={() => setShowTextInput((v) => !v)}
+        >
+          ⌨ Type
+        </button>
+        <button className="clear-board" type="button" disabled={!activeWorkflow} onClick={clearWorkflow}>
+          Clear Workflow
+        </button>
+      </header>
+
+      {(error || clarification) && (
+        <div className={error ? "error-banner" : "clarification-banner"}>
+          <span>{error ?? clarification}</span>
+          {clarification && routeCandidates.length > 0 && (
+            <div className="workflow-choices">
+              {routeCandidates.map((id) => {
+                const item = activeSession?.workflows.find((workflow) => workflow.id === id);
+                return item ? (
+                  <button key={id} onClick={() => void chooseWorkflow(id)}>
+                    {item.title}
+                  </button>
+                ) : null;
+              })}
+            </div>
+          )}
+          <button
+            type="button"
+            className="dismiss-banner-btn"
+            style={{ marginLeft: "auto", background: "transparent", border: 0, cursor: "pointer", fontWeight: "bold" }}
+            onClick={() => { setError(null); setClarification(null); }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      <div className="workspace-layout">
+        <aside className="workflow-sidebar" aria-label="Sessions">
+          <div className="sidebar-heading">
+            <strong>Sessions</strong>
+            <span>{workspace.sessions.length}</span>
+          </div>
+          <div className="session-list">
+            {workspace.sessions.map((session) => (
+              <div className="session-row" key={session.id}>
+                <button
+                  className={`session-card ${session.id === workspace.activeSessionId ? "active" : ""}`}
+                  onClick={() => switchSession(session)}
+                >
+                  <strong>{session.title}</strong>
+                  <small>{session.workflows.length} workflows</small>
+                </button>
+                <button
+                  className="card-menu"
+                  aria-label={`Session menu for ${session.title}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    deleteSession(session.id);
+                  }}
+                >
+                  ⋮
+                </button>
+              </div>
+            ))}
+          </div>
+          {activeSession && (
+            <>
+              <div className="sidebar-subheading">Workflows in this session</div>
+              <div className="workflow-list">
+                {activeSession.workflows.map((workflow) => (
+                  <div className="workflow-row" key={workflow.id}>
+                    <button
+                      className={`workflow-card ${workflow.id === workspace.activeWorkflowId && !creatingNew ? "active" : ""}`}
+                      onClick={() => switchWorkflow(workflow.id)}
+                    >
+                      <strong>{workflow.title}</strong>
+                      <span>{workflow.summary}</span>
+                      <small>{workflow.graph.nodes.length} nodes</small>
+                    </button>
+                    <button
+                      className="card-menu"
+                      aria-label={`Workflow menu for ${workflow.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        deleteWorkflow(workflow.id);
+                      }}
+                    >
+                      ⋮
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button className={`new-workflow ${creatingNew ? "active" : ""}`} onClick={beginNewWorkflow}>
+                + New Workflow
+              </button>
+            </>
+          )}
+          <button className="new-session" onClick={beginNewSession}>
+            + New Session
+          </button>
+        </aside>
+
+        <section className="whiteboard" aria-label="Whiteboard">
+          <div className="active-workflow-title">
+            {creatingNew
+              ? "New workflow in session"
+              : activeSession
+              ? `${activeSession.title} · ${activeSession.workflows.length} workflows`
+              : "No session yet"}
+          </div>
+          <Excalidraw
+            key={creatingNew ? `new-${activeSession?.id ?? "session"}` : activeSession?.id ?? "empty"}
+            initialData={{ elements: activeSession?.boardElements ?? [], appState: defaultExcalidrawAppState }}
+            excalidrawAPI={setApi}
+            onChange={(next) => {
+              if (activeSession) setSessionBoardElements(activeSession.id, next as ExcalidrawElement[]);
+            }}
+          />
+        </section>
+      </div>
+
+      <CommandInput
+        command={command}
+        busy={busy}
+        recorderState={recorderState}
+        fridayState={fridayState}
+        onChange={setCommand}
+        onSubmit={() => void runCommand()}
+        onStop={() => void stopMark()}
+        onMicToggle={() => void toggleRecording()}
+        showTextInput={showTextInput}
+        onCloseTextInput={() => setShowTextInput(false)}
+      />
+    </main>
+  );
 }

@@ -3,8 +3,9 @@ import re
 import urllib.request
 from typing import Protocol
 
-from config import LLM_KEEP_ALIVE, LLM_MODEL, OLLAMA_URL
+from config import LLM_PROVIDER, LLM_KEEP_ALIVE, LLM_MODEL, OLLAMA_URL
 from models.workflow import WorkflowMetadata, WorkflowRoute
+from services.openrouter import OpenRouterWorkflowRouter
 from services.reference_resolver import normalize_reference
 
 ROUTE_THRESHOLD = 0.34
@@ -12,7 +13,16 @@ ROUTE_MARGIN = 0.12
 # A command with no vocabulary overlap is a new workflow by default. The
 # router should not force unrelated work into the currently open card.
 LLM_FALLBACK_MIN_SCORE = 0.15
-NEW_FLOW_PATTERN = re.compile(r"(?:new\s+(?:flow|workflow|diagram)|flow\s+جديد|workflow\s+جديد|diagram\s+جديد|اعمل\s+(?:flow|workflow|diagram)\s+جديد|ابد[اأ]\s+(?:flow|workflow)\s+جديد)", re.IGNORECASE)
+NEW_FLOW_PATTERN = re.compile(
+    r"(?:"
+    r"create\s+(?:a\s+)?new\s+(?:flow|workflow|diagram)|"
+    r"new\s+(?:flow|workflow|diagram)|"
+    r"(?:flow|workflow|diagram)\s+جديد|"
+    r"(?:اعمل|عايز|عاوز|أنشئ|انشئ|ابد[اأ]|كريت)\s+(?:flow|workflow|diagram|فلو|ورك\s*فلو|مخطط|دياجرام)|"
+    r"(?:أبحث|ابحث|دور)\s+عن\s+(?:flow|workflow|فلو|ورك\s*فلو)"
+    r")",
+    re.IGNORECASE,
+)
 
 
 class RouterModel(Protocol):
@@ -27,14 +37,17 @@ def _score(transcript: str, workflow: WorkflowMetadata) -> float:
     query = _tokens(transcript)
     if not query:
         return 0.0
+    norm_transcript = normalize_reference(transcript)
     title = _tokens(workflow.title)
     summary = _tokens(workflow.summary)
     labels = _tokens(" ".join(workflow.node_labels))
     title_score = len(query & title) / len(query)
     summary_score = len(query & summary) / len(query)
     label_score = len(query & labels) / len(query)
-    exact_label_bonus = 0.25 if any(normalize_reference(label) in normalize_reference(transcript) for label in workflow.node_labels) else 0.0
-    return min(1.0, max(title_score, summary_score, label_score) + exact_label_bonus)
+    exact_title_bonus = 0.35 if workflow.title and normalize_reference(workflow.title) in norm_transcript else 0.0
+    exact_label_bonus = 0.25 if any(normalize_reference(label) in norm_transcript for label in workflow.node_labels) else 0.0
+    return min(1.0, max(title_score, summary_score, label_score) + exact_title_bonus + exact_label_bonus)
+
 
 
 class OllamaWorkflowRouter:
@@ -63,7 +76,12 @@ class OllamaWorkflowRouter:
 
 class WorkflowRouter:
     def __init__(self, model: RouterModel | None = None) -> None:
-        self.model = model or OllamaWorkflowRouter()
+        if model is not None:
+            self.model = model
+        elif LLM_PROVIDER == "openrouter":
+            self.model = OpenRouterWorkflowRouter()
+        else:
+            self.model = OllamaWorkflowRouter()
 
     def route(self, transcript: str, workflows: list[WorkflowMetadata], active_workflow_id: str | None = None) -> WorkflowRoute:
         if not workflows or NEW_FLOW_PATTERN.search(transcript):
