@@ -231,6 +231,28 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 .clarification-banner { margin: 0; padding: 8px 20px; color: #7a4b00; background: #fff4d6; font-size: 12px; display: flex; align-items: center; }
 .workflow-choices { display: inline-flex; gap: 6px; margin-left: 12px; }
 .workflow-choices button { border: 1px solid #d2a13a; border-radius: 6px; padding: 4px 8px; color: #6a4300; background: #fff; cursor: pointer; }
+.clarification-choices { display: inline-flex; gap: 8px; margin-left: 14px; flex-wrap: wrap; align-items: center; }
+.clarification-choices .choice-btn {
+  border: 1px solid #2563eb;
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: #1e40af;
+  background: #ffffff;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+.clarification-choices .choice-btn:hover {
+  background: #2563eb;
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25);
+}
+.clarification-choices .choice-btn:active {
+  transform: translateY(0);
+}
 @keyframes mic-pulse { 50% { box-shadow: 0 0 0 6px rgba(179,38,30,.16); } }
 @media (max-width: 760px) { .topbar { gap: 8px; padding: 0 10px; } .brand span, .backend-status span:first-child { display: none; } .brand small { max-width: 100px; } .clear-board { padding: 6px; } .workflow-sidebar { width: 170px; flex-basis: 170px; } }
 

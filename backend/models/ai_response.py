@@ -41,6 +41,7 @@ class AIPlan(BaseModel):
     operations: list[PlannedOperation] = Field(default_factory=list)
     question: str | None = None
     reply: str | None = None
+    choices: list[str] = Field(default_factory=list)
 
 
 class InterpretRequest(BaseModel):
@@ -54,6 +55,7 @@ class InterpretResult(BaseModel):
     summary: str | None = None
     reply: str | None = None
     question: str | None = None
+    choices: list[str] = Field(default_factory=list)
     operations_applied: list[GraphOperation] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     timings_ms: dict[str, float] = Field(default_factory=dict)

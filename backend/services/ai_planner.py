@@ -81,7 +81,12 @@ class AIPlanner:
                         raise ValueError("Clarification plan must not contain nodes, edges, or operations")
                     if not plan.question:
                         raise ValueError("Clarification plan requires a question")
-                    return InterpretResult(status="clarification", graph=original, question=plan.question, reply=plan.reply, timings_ms={"llm": total_llm})
+                    choices = getattr(plan, "choices", []) or []
+                    if not choices and plan.question:
+                        q_match = re.search(r"(?:connect\s+from|from)\s+(.+?)\s+to\s+(.+?),\s+or\s+(?:from\s+)?(.+?)\s+to\s+(.+?)(?:\?|$)", plan.question, re.IGNORECASE)
+                        if q_match:
+                            choices = [f"{q_match.group(1).strip()} → {q_match.group(2).strip()}", f"{q_match.group(3).strip()} → {q_match.group(4).strip()}"]
+                    return InterpretResult(status="clarification", graph=original, question=plan.question, reply=plan.reply, choices=choices, timings_ms={"llm": total_llm})
                 if plan.intent == "new_diagram":
                     if plan.operations:
                         raise ValueError("New diagram plan must not contain modify operations")
@@ -92,10 +97,11 @@ class AIPlanner:
                 operations = [GraphOperation.model_validate(item.model_dump()) for item in plan.operations]
                 if not operations:
                     raise ValueError("Modify plan requires at least one operation")
-                ambig_match = re.search(r"(?:اربط\s+بين|وصل\s+بين|connect\s+between|link\s+between)\s+([^و,]+?)\s+(?:و|and)\s+([^.!?]+)", transcript, re.IGNORECASE)
+                ambig_match = re.search(r"(?:اربط(?:\s+بين)?|وصل(?:\s+بين)?|connect(?:\s+between)?|link(?:\s+between)?)\s+([^و,]+?)\s+(?:و|بـ|مع|and|with)\s+([^.!?]+)", transcript, re.IGNORECASE)
                 if ambig_match and any(op.op == "connect" for op in operations):
                     n1, n2 = ambig_match.group(1).strip(), ambig_match.group(2).strip()
-                    return InterpretResult(status="clarification", graph=original, question=f"Should the arrow connect from {n1} to {n2}, or from {n2} to {n1}?", reply=f"Should the arrow connect from {n1} to {n2}, or from {n2} to {n1}?", timings_ms={"llm": total_llm})
+                    choices = [f"{n1} → {n2}", f"{n2} → {n1}"]
+                    return InterpretResult(status="clarification", graph=original, question=f"Should the arrow connect from {n1} to {n2}, or from {n2} to {n1}?", reply=f"Should the arrow connect from {n1} to {n2}, or from {n2} to {n1}?", choices=choices, timings_ms={"llm": total_llm})
                 applied = apply_operations(original, operations)
                 if applied.status != "applied":
                     raise ValueError("; ".join(applied.errors))

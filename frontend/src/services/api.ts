@@ -12,6 +12,7 @@ export interface InterpretResponse {
   summary: string | null;
   reply: string | null;
   question: string | null;
+  choices?: string[];
   operations_applied: Array<Record<string, unknown>>;
   errors: string[];
   timings_ms: Record<string, number>;

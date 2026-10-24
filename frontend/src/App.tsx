@@ -55,6 +55,15 @@ async function renderSession(session: Session, workflows = session.workflows): P
   return [...manual, ...rendered];
 }
 
+function extractChoicesFromQuestion(question: string): string[] {
+  const match = question.match(/(?:connect\s+from|from)\s+(.+?)\s+to\s+(.+?),\s+or\s+(?:from\s+)?(.+?)\s+to\s+(.+?)(?:\?|$)/i);
+  if (match) {
+    const [, a, b, c, d] = match;
+    return [`${a.trim()} → ${b.trim()}`, `${c.trim()} → ${d.trim()}`];
+  }
+  return [];
+}
+
 export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -71,6 +80,7 @@ export function App() {
   const [voiceMetrics, setVoiceMetrics] = useState<{ asrMs: number; wakeToListeningMs?: number; commandAudioMs?: number; endpointDelayMs?: number; plannerMs?: number; renderMs?: number; totalMs?: number } | null>(null);
   const [fridayState, setFridayState] = useState<FridayState>("disabled");
   const [clarification, setClarification] = useState<string | null>(null);
+  const [clarificationChoices, setClarificationChoices] = useState<string[]>([]);
   const [routeCandidates, setRouteCandidates] = useState<string[]>([]);
   const [pendingTranscript, setPendingTranscript] = useState<string | null>(null);
   const [creatingNew, setCreatingNew] = useState(false);
@@ -194,7 +204,15 @@ export function App() {
 
   const executeCommand = async (transcript: string, target: Workflow | null, fromFriday = false): Promise<CommandOutcome> => {
     const result = await interpretCommand(transcript, target?.graph ?? emptyGraph());
-    if (result.status === "clarification") { setClarification(result.question ?? "Mark needs clarification."); setStatus("idle"); if (fromFriday) setFridayState("clarification"); return "clarification"; }
+    if (result.status === "clarification") {
+      const q = result.question ?? "Mark needs clarification.";
+      const choices = (result.choices && result.choices.length > 0) ? result.choices : extractChoicesFromQuestion(q);
+      setClarification(q);
+      setClarificationChoices(choices);
+      setStatus("idle");
+      if (fromFriday) setFridayState("clarification");
+      return "clarification";
+    }
     if (result.status !== "applied" || !result.graph) {
       const errorMsg = result.errors.includes("AI planner is unavailable.") ? "AI planner is unavailable." : "I couldn't apply that workflow change.";
       setError(errorMsg);
@@ -209,13 +227,13 @@ export function App() {
       voicePipelineStartedAt.current = null;
     }
     const outcome = result.summary ?? result.reply ?? "Done";
-    setMessage(outcome); setLastCommand(`${outcome} — ${target?.title ?? result.graph.title}`); setCommand(""); setPendingTranscript(null); setRouteCandidates([]);
+    setMessage(outcome); setLastCommand(`${outcome} — ${target?.title ?? result.graph.title}`); setCommand(""); setPendingTranscript(null); setClarificationChoices([]); setRouteCandidates([]);
     return "applied";
   };
 
   const runCommand = async (requestedCommand = command, fromFriday = false): Promise<CommandOutcome> => {
     const transcript = requestedCommand.trim(); if (!transcript || status !== "idle") return "failed";
-    setStatus("understanding"); setError(null); setClarification(null); setRouteCandidates([]);
+    setStatus("understanding"); setError(null); setClarification(null); setClarificationChoices([]); setRouteCandidates([]);
     try {
       if (fromFriday) setFridayState("routing");
       if (creatingNew) { if (fromFriday) setFridayState("understanding"); const outcome = await executeCommand(transcript, null, fromFriday); setVoiceStage((current) => current && outcome === "applied" ? "done" : null); return outcome; }
@@ -331,7 +349,18 @@ export function App() {
     };
   }, []);
 
-  const chooseWorkflow = async (workflowId: string) => { const target = activeSession?.workflows.find((item) => item.id === workflowId); if (!target || !pendingTranscript) return; const fromFriday = fridayState === "routing" || fridayState === "clarification"; setWorkspace((current) => ({ ...current, activeWorkflowId: workflowId })); setStatus("understanding"); setVoiceStage((current) => current ? "understanding" : null); if (fromFriday) setFridayState("understanding"); setClarification(null); setRouteCandidates([]); try { const outcome = await executeCommand(pendingTranscript, target, fromFriday); setVoiceStage((current) => current && outcome === "applied" ? "done" : null); if (fromFriday && outcome !== "route_clarification") await fridayAssistant.current?.rearm(); } catch (reason) { console.error(reason); setError("Mark is unavailable. Please try again."); setStatus("idle"); if (fromFriday) await fridayAssistant.current?.rearm(); } };
+  const chooseWorkflow = async (workflowId: string) => { const target = activeSession?.workflows.find((item) => item.id === workflowId); if (!target || !pendingTranscript) return; const fromFriday = fridayState === "routing" || fridayState === "clarification"; setWorkspace((current) => ({ ...current, activeWorkflowId: workflowId })); setStatus("understanding"); setVoiceStage((current) => current ? "understanding" : null); if (fromFriday) setFridayState("understanding"); setClarification(null); setClarificationChoices([]); setRouteCandidates([]); try { const outcome = await executeCommand(pendingTranscript, target, fromFriday); setVoiceStage((current) => current && outcome === "applied" ? "done" : null); if (fromFriday && outcome !== "route_clarification") await fridayAssistant.current?.rearm(); } catch (reason) { console.error(reason); setError("Mark is unavailable. Please try again."); setStatus("idle"); if (fromFriday) await fridayAssistant.current?.rearm(); } };
+
+  const handleClarificationChoice = async (choice: string) => {
+    setClarification(null);
+    setClarificationChoices([]);
+    let cmd = choice;
+    if (choice.includes("→")) {
+      const [fromNode, toNode] = choice.split("→").map((s) => s.trim());
+      cmd = `connect from ${fromNode} to ${toNode}`;
+    }
+    await runCommand(cmd);
+  };
   const toggleRecording = async () => {
     if (recorderState === "recording") { voicePipelineStartedAt.current = performance.now(); stopRecording(); return; }
     if (recorderState !== "idle" || status !== "idle") return;
@@ -363,14 +392,14 @@ export function App() {
       setError(reason instanceof Error && reason.message.includes("Microphone") ? "Microphone access is required for voice input." : "Voice transcription is unavailable. You can still type your command.");
     } finally { setRecorderState("idle"); }
   };
-  const undoAiChange = async () => { if (!activeWorkflow || status !== "idle" || activeWorkflow.graphHistory.length === 0) return; const previous = activeWorkflow.graphHistory[activeWorkflow.graphHistory.length - 1]; const trimmed = { ...activeWorkflow, graphHistory: activeWorkflow.graphHistory.slice(0, -1) }; try { await commitExistingWorkflow(trimmed, previous, false); setMessage(previous.title || "Restored previous workflow"); setClarification(null); setError(null); } catch (reason) { console.error(reason); setError("Unable to restore the previous workflow."); setStatus("idle"); } };
-  const clearWorkflow = () => { if (!activeSession || !activeWorkflow || !window.confirm(`Clear ${activeWorkflow.title}?`)) return; const cleared = { ...activeWorkflow, graph: emptyGraph(), graphHistory: [], elements: [], summary: "Empty workflow.", updatedAt: new Date().toISOString() }; const elements = activeSession.boardElements.filter((element) => element.customData?.workflowId !== activeWorkflow.id); setWorkspace((current) => ({ ...current, sessions: current.sessions.map((session) => session.id === activeSession.id ? { ...session, boardElements: elements, workflows: session.workflows.map((item) => item.id === cleared.id ? cleared : item) } : session) })); api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); setMessage("Workflow cleared"); setError(null); };
+  const undoAiChange = async () => { if (!activeWorkflow || status !== "idle" || activeWorkflow.graphHistory.length === 0) return; const previous = activeWorkflow.graphHistory[activeWorkflow.graphHistory.length - 1]; const trimmed = { ...activeWorkflow, graphHistory: activeWorkflow.graphHistory.slice(0, -1) }; try { await commitExistingWorkflow(trimmed, previous, false); setMessage(previous.title || "Restored previous workflow"); setClarification(null); setClarificationChoices([]); setError(null); } catch (reason) { console.error(reason); setError("Unable to restore the previous workflow."); setStatus("idle"); } };
+  const clearWorkflow = () => { if (!activeSession || !activeWorkflow || !window.confirm(`Clear ${activeWorkflow.title}?`)) return; const cleared = { ...activeWorkflow, graph: emptyGraph(), graphHistory: [], elements: [], summary: "Empty workflow.", updatedAt: new Date().toISOString() }; const elements = activeSession.boardElements.filter((element) => element.customData?.workflowId !== activeWorkflow.id); setWorkspace((current) => ({ ...current, sessions: current.sessions.map((session) => session.id === activeSession.id ? { ...session, boardElements: elements, workflows: session.workflows.map((item) => item.id === cleared.id ? cleared : item) } : session) })); api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); setMessage("Workflow cleared"); setClarificationChoices([]); setError(null); };
   const deleteWorkflow = (workflowId: string) => { if (!activeSession) return; const workflow = activeSession.workflows.find((item) => item.id === workflowId); if (!workflow || !window.confirm(`Delete ${workflow.title}? This cannot be undone.`)) return; const workflows = activeSession.workflows.filter((item) => item.id !== workflowId); const elements = activeSession.boardElements.filter((element) => element.customData?.workflowId !== workflowId); const nextWorkflowId = workspace.activeWorkflowId === workflowId ? workflows[0]?.id ?? null : workspace.activeWorkflowId; setWorkspace((current) => ({ ...current, activeWorkflowId: nextWorkflowId, sessions: current.sessions.map((session) => session.id === activeSession.id ? { ...session, workflows, boardElements: elements, updatedAt: new Date().toISOString() } : session) })); api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); };
   const deleteSession = (sessionId: string) => { const session = workspace.sessions.find((item) => item.id === sessionId); if (!session || !window.confirm(`Delete session ${session.title}? This removes its workflows and drawings.`)) return; const sessions = workspace.sessions.filter((item) => item.id !== sessionId); const nextSession = workspace.activeSessionId === sessionId ? sessions[0] : sessions.find((item) => item.id === workspace.activeSessionId); setWorkspace((current) => ({ ...current, activeSessionId: nextSession?.id ?? null, activeWorkflowId: nextSession?.workflows[0]?.id ?? null, sessions })); };
-  const switchWorkflow = (id: string) => { setCreatingNew(false); setWorkspace((current) => ({ ...current, activeWorkflowId: id })); setMessage(""); setError(null); setClarification(null); };
-  const switchSession = (session: Session) => { setCreatingNew(false); setWorkspace((current) => ({ ...current, activeSessionId: session.id, activeWorkflowId: session.workflows[0]?.id ?? null })); setMessage(""); setError(null); setClarification(null); };
-  const beginNewWorkflow = () => { if (!activeSession) return; setCreatingNew(true); setMessage("Describe the new workflow. It will be added beside the workflows in this session."); setError(null); setClarification(null); };
-  const beginNewSession = () => { const created = newSession(workspace); setWorkspace(created.workspace); setCreatingNew(true); setMessage("Describe the first workflow for this new session."); setError(null); setClarification(null); };
+  const switchWorkflow = (id: string) => { setCreatingNew(false); setWorkspace((current) => ({ ...current, activeWorkflowId: id })); setMessage(""); setError(null); setClarification(null); setClarificationChoices([]); };
+  const switchSession = (session: Session) => { setCreatingNew(false); setWorkspace((current) => ({ ...current, activeSessionId: session.id, activeWorkflowId: session.workflows[0]?.id ?? null })); setMessage(""); setError(null); setClarification(null); setClarificationChoices([]); };
+  const beginNewWorkflow = () => { if (!activeSession) return; setCreatingNew(true); setMessage("Describe the new workflow. It will be added beside the workflows in this session."); setError(null); setClarification(null); setClarificationChoices([]); };
+  const beginNewSession = () => { const created = newSession(workspace); setWorkspace(created.workspace); setCreatingNew(true); setMessage("Describe the first workflow for this new session."); setError(null); setClarification(null); setClarificationChoices([]); };
   const triggerHistory = (testId: "button-undo" | "button-redo") => document.querySelector<HTMLButtonElement>(`.excalidraw [data-testid="${testId}"]`)?.click();
   const backendStatus = health ? "Connected" : healthError ? "Disconnected" : "Checking…"; const busy = status !== "idle";
   const stageLabel = voiceStage === "listening" ? "Listening…" : voiceStage === "transcribing" ? "Transcribing…" : voiceStage === "understanding" ? "Understanding…" : voiceStage === "choosing" ? "Choosing workflow…" : voiceStage === "updating" ? "Updating workflow…" : voiceStage === "done" ? "Done" : null;
@@ -437,11 +466,25 @@ export function App() {
               })}
             </div>
           )}
+          {clarification && clarificationChoices.length > 0 && (
+            <div className="clarification-choices">
+              {clarificationChoices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className="choice-btn"
+                  onClick={() => void handleClarificationChoice(choice)}
+                >
+                  {choice}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             className="dismiss-banner-btn"
             style={{ marginLeft: "auto", background: "transparent", border: 0, cursor: "pointer", fontWeight: "bold" }}
-            onClick={() => { setError(null); setClarification(null); }}
+            onClick={() => { setError(null); setClarification(null); setClarificationChoices([]); }}
           >
             ✕
           </button>
