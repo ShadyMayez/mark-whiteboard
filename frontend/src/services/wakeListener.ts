@@ -76,13 +76,12 @@ export type FridayRuntime = WakeRuntime;
 export const DEFAULT_WAKE_KEYWORDS: readonly KeywordEntry[] = [
   {
     label: "Mark",
-    score: 3.0,
-    threshold: 0.10,
+    score: 1.5,
+    threshold: 0.25,
     matches: [
       { tokens: ["M", "AA1", "R", "K"] },
       { tokens: ["M", "AA2", "R", "K"] },
       { tokens: ["M", "AA0", "R", "K"] },
-      { tokens: ["M", "AA1", "K"] },
       { tokens: ["M", "AH1", "R", "K"] },
       { tokens: ["M", "AE1", "R", "K"] },
     ],
@@ -175,8 +174,8 @@ export function wakeConfigFromEnvironment(): WakeConfig {
     modelMetadataPath: import.meta.env.VITE_MARK_KWS_METADATA_PATH?.trim() || import.meta.env.VITE_FRIDAY_KWS_METADATA_PATH?.trim() || "/wakeword/sherpa/preload.js.metadata",
     keywordConfigPath: import.meta.env.VITE_MARK_KEYWORD_CONFIG_PATH?.trim() || "/wakeword/mark.json",
     vadAssetPath: import.meta.env.VITE_MARK_VAD_ASSET_PATH?.trim() || import.meta.env.VITE_FRIDAY_VAD_ASSET_PATH?.trim() || "/wakeword/vad/",
-    keywordsScore: numeric(import.meta.env.VITE_MARK_KEYWORDS_SCORE ?? import.meta.env.VITE_FRIDAY_KEYWORDS_SCORE, 3.0),
-    keywordsThreshold: numeric(import.meta.env.VITE_MARK_KEYWORDS_THRESHOLD ?? import.meta.env.VITE_FRIDAY_KEYWORDS_THRESHOLD, 0.10),
+    keywordsScore: numeric(import.meta.env.VITE_MARK_KEYWORDS_SCORE ?? import.meta.env.VITE_FRIDAY_KEYWORDS_SCORE, 1.5),
+    keywordsThreshold: numeric(import.meta.env.VITE_MARK_KEYWORDS_THRESHOLD ?? import.meta.env.VITE_FRIDAY_KEYWORDS_THRESHOLD, 0.25),
     stopScore: numeric(import.meta.env.VITE_MARK_STOP_SCORE ?? import.meta.env.VITE_FRIDAY_STOP_SCORE, 1.5),
     stopThreshold: numeric(import.meta.env.VITE_MARK_STOP_THRESHOLD ?? import.meta.env.VITE_FRIDAY_STOP_THRESHOLD, 0.25),
     silenceMs: numeric(import.meta.env.VITE_MARK_SILENCE_MS ?? import.meta.env.VITE_FRIDAY_SILENCE_MS, 1_000),
