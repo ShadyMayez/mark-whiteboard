@@ -31,6 +31,6 @@ export function CommandInput({ command, busy, recorderState, autoRunVoice, frida
     <button className={`mic-button ${recorderState}`} type="button" aria-label={recorderState === "recording" ? "Stop recording" : "Record voice command"} title="Manual voice recording fallback" disabled={busy || recorderState === "transcribing" || fridayEnabled} onClick={onMicToggle}>{recorderState === "recording" ? "⏹" : recorderState === "transcribing" ? "…" : "🎤"}</button>
     <button type="submit" disabled={busy || !command.trim()}>{busy ? "Understanding…" : "Run Friday"}</button>
     <label className="auto-run-toggle"><input type="checkbox" checked={autoRunVoice} onChange={(event) => onAutoRunVoiceChange(event.target.checked)} /> Auto-run voice commands</label>
-    <button className={`wake-toggle ${fridayState}`} type="button" onClick={onFridayToggle} disabled={fridayState === "initializing"}>{fridayEnabled ? "Disable Friday" : fridayState === "error" ? "Reset Friday" : "Enable Friday"}</button>
+    <button className={`wake-toggle ${fridayState}`} type="button" onClick={onFridayToggle}>{fridayEnabled ? "Disable Friday" : fridayState === "error" ? "Reset Friday" : "Enable Friday"}</button>
   </form>;
 }

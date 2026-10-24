@@ -1,16 +1,16 @@
 # Notes
 
-## 2026-10-24 — Friday Porcupine wake-word architecture
+## 2026-10-24 — Local sherpa-onnx Friday wake word
 
-- Replaced continuous four-second Qwen-ASR polling with `@picovoice/porcupine-web@4.0.0` keyword spotting, `@picovoice/cobra-web@3.0.1` VAD, and `@picovoice/web-voice-processor@4.0.10` shared microphone ownership. The requested React package is also installed; direct workers are used so Porcupine and Cobra can share one persistent processor.
-- Idle audio never reaches `/api/transcribe`. After Porcupine detects the custom `friday` keyword, Cobra captures 16 kHz PCM, waits for actual speech, endpoints after 1000 ms of silence, and enforces a 40-second maximum. Only the completed command WAV goes to the existing Qwen3-ASR-0.6B service.
-- Added the explicit Friday state machine and visible microphone/status feedback for disabled, initializing, waiting, wake detected, command listening, transcribing, routing, understanding, updating, and error states.
-- A keeper engine remains subscribed during Porcupine/Cobra/downstream handoffs so the browser does not repeatedly call `getUserMedia`. Disable and component unmount unsubscribe all known engines, stop the final stream, and release both workers.
-- Added ignored `frontend/.env.local` configuration via `frontend/.env.example`, the official English `porcupine_params.pv`, and setup instructions for the missing custom Web/WASM `frontend/public/wakeword/friday.ppn`. No AccessKey was added or committed.
-- Preserved typed commands, Friday/Jarvis parser compatibility, manual Record fallback, workflow routing and clarification, multi-workflow sessions, AI undo, manual drawings, persistence, and Dagre rendering.
-- Automated verification: frontend state/lifecycle/VAD tests `7 passed`, TypeScript passed, production Vite build passed, and backend pytest `57 passed`. Browser UI showed the new `Enable Friday` control, connected backend, disabled manual microphone while Friday is active, and a clear local-configuration error without crashing.
-- Live wake detection, 20-attempt accuracy, false-trigger observation, and wake/audio latency remain blocked until the user supplies a Picovoice AccessKey and custom Friday Web `.ppn`. No values were fabricated. Configured endpoint delay is 1000 ms; live measured latency remains pending.
-- Browser limitation: listening works only while the page remains open and microphone permission is active. It is not a native/system-wide background assistant.
+- Removed Picovoice/Porcupine/Cobra, the AccessKey requirement, the `.ppn` requirement, and all Picovoice packages and assets.
+- Selected the current official `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20` 3M Chinese/English KWS model, chunk-16. The locally packaged model is 13.1 MB and runs through `@sherpaw/kws@0.3.0` WebAssembly in a Worker.
+- Generated the custom keyword with the official `sherpa-onnx-cli text2token` command using `phone+ppinyin`, the model's `tokens.txt`, and `en.phone`: `F R AY1 D IY0 :1.0 #0.25 @FRIDAY`. Runtime `keywordsScore=1.0`, `keywordsThreshold=0.25`, and `maxActivePaths=4` preserve the documented defaults.
+- Added `@ricky0123/vad-web@0.0.31` with the bundled Silero VAD v5 model. One persistent microphone stream and one AudioWorklet supply 16 kHz frames to sherpa KWS while waiting, then VAD returns the post-wake command after 1000 ms silence with 300 ms pre-roll.
+- The Friday wake segment is discarded before command submission. The existing `/api/transcribe` Qwen3-ASR-0.6B path, workflow router, planner, graph engine, and Dagre renderer are unchanged.
+- Added the requested clarification state and automatic recovery to waiting after command success, no-speech timeout, and downstream errors. Disable/unmount disposes KWS/VAD, closes the AudioContext, and stops microphone tracks.
+- Assets are self-hosted under `frontend/public/wakeword`; wake detection requires no runtime network, account, API key, company email, or cloud registration. Friday works only while the workspace page remains open with microphone permission.
+- Automated verification: frontend `10 passed`, TypeScript passed, backend `57 passed`, and the production Vite build passed. The committed Node verification script loaded the exact local model plus Friday token configuration in about 2.6 seconds. Browser smoke reached the explicit microphone-permission error path without console errors; this test browser denies microphone access.
+- Live `20`-attempt accuracy, false-trigger observation, two-command hands-free flow, and acoustic latency remain a real-microphone task and are not claimed here.
 
 ## 2026-10-22 — Phase 0 bootstrap
 

@@ -1,73 +1,134 @@
 import { describe, expect, it, vi } from "vitest";
-import { FridayAssistant, type FridayConfig, type FridayRuntime } from "./wakeListener";
+import { FridayAssistant, type FridayCaptureMetrics, type FridayConfig, type FridayRuntime } from "./wakeListener";
 
 const config: FridayConfig = {
-  accessKey: "test-key",
-  keywordPath: "/friday.ppn",
-  modelPath: "/params.pv",
-  sensitivity: 0.5,
-  vadThreshold: 0.65,
-  silenceMs: 1000,
+  modelDataPath: "/wakeword/sherpa/preload.data",
+  modelMetadataPath: "/wakeword/sherpa/preload.js.metadata",
+  keywordConfigPath: "/wakeword/friday.json",
+  vadAssetPath: "/wakeword/vad/",
+  onnxWasmPath: "/wakeword/onnx/",
+  keywordsScore: 1,
+  keywordsThreshold: 0.25,
+  silenceMs: 1_000,
+  preSpeechPadMs: 300,
+  minSpeechMs: 250,
   maxCommandMs: 40_000,
 };
 
 function harness() {
-  let wake: (() => void) | undefined;
-  let probability: ((value: number) => void) | undefined;
+  let callbacks: Parameters<FridayRuntime["initialize"]>[1] | undefined;
   let now = 0;
-  const porcupine = { frameLength: 512, sampleRate: 16_000, worker: {} as Worker, release: vi.fn(async () => undefined), terminate: vi.fn() };
-  const cobra = { frameLength: 512, sampleRate: 16_000, worker: {} as Worker, release: vi.fn(async () => undefined), terminate: vi.fn() };
+  let timerCallback: (() => void) | undefined;
+  const session = {
+    resetKeyword: vi.fn(async () => undefined),
+    setKeywordEnabled: vi.fn(),
+    dispose: vi.fn(async () => undefined),
+  };
   const runtime: FridayRuntime = {
-    validateAsset: vi.fn(async () => undefined),
-    createPorcupine: vi.fn(async (_config, callback) => { wake = () => callback({ index: 0, label: "friday" }); return porcupine; }),
-    createCobra: vi.fn(async (_config, callback) => { probability = callback; return cobra; }),
-    configureAudio: vi.fn(),
-    subscribe: vi.fn(async () => undefined),
-    unsubscribe: vi.fn(async () => undefined),
+    initialize: vi.fn(async (_config, nextCallbacks) => { callbacks = nextCallbacks; return session; }),
     now: () => now,
-    setTimer: vi.fn(() => 1),
+    setTimer: vi.fn((callback) => { timerCallback = callback; return 1; }),
     clearTimer: vi.fn(),
   };
-  return { runtime, porcupine, cobra, wake: () => wake?.(), probability: (value: number) => probability?.(value), setNow: (value: number) => { now = value; } };
+  return {
+    runtime,
+    session,
+    wake: () => callbacks?.onWake(),
+    speechEnd: (samples = new Float32Array(16_000)) => callbacks?.onSpeechEnd(samples),
+    fail: (error = new Error("test failure")) => callbacks?.onError(error),
+    timeout: () => timerCallback?.(),
+    setNow: (value: number) => { now = value; },
+  };
 }
 
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
 
 describe("FridayAssistant", () => {
-  it("enables once without duplicate subscriptions and fully disables", async () => {
+  it("enables once without duplicate sessions and fully disables", async () => {
     const test = harness();
     const states: string[] = [];
     const assistant = new FridayAssistant({ onState: (state) => states.push(state), onCommand: vi.fn(), onError: vi.fn() }, config, test.runtime);
     await assistant.enable();
     await assistant.enable();
-    expect(test.runtime.createPorcupine).toHaveBeenCalledTimes(1);
-    expect(test.runtime.subscribe).toHaveBeenCalledTimes(1);
+    expect(test.runtime.initialize).toHaveBeenCalledTimes(1);
     expect(states).toEqual(["initializing", "waiting"]);
     await assistant.disable();
-    expect(test.runtime.unsubscribe).toHaveBeenCalledTimes(1);
-    expect(test.porcupine.release).toHaveBeenCalledTimes(1);
-    expect(test.cobra.release).toHaveBeenCalledTimes(1);
+    expect(test.session.dispose).toHaveBeenCalledTimes(1);
     expect(assistant.currentState).toBe("disabled");
   });
 
-  it("hands wake audio to Cobra, endpoints speech, and rearms", async () => {
+  it("discards the Friday segment, captures the next speech segment, and rearms", async () => {
     const test = harness();
     const states: string[] = [];
-    const onCommand = vi.fn(async () => undefined);
+    const onCommand = vi.fn(async (_audio: Blob, _metrics: FridayCaptureMetrics) => undefined);
     const assistant = new FridayAssistant({ onState: (state) => states.push(state), onCommand, onError: vi.fn() }, config, test.runtime);
     await assistant.enable();
     test.setNow(10); test.wake(); await flush();
     expect(assistant.currentState).toBe("listening_command");
-    const captureSubscription = vi.mocked(test.runtime.subscribe).mock.calls[1][0] as Array<{ onmessage?: (event: MessageEvent) => void }>;
-    const capture = captureSubscription.find((engine) => engine.onmessage);
-    capture?.onmessage?.({ data: { inputFrame: new Int16Array(512) } } as MessageEvent);
-    test.setNow(100); test.probability(0.9);
-    test.setNow(1200); test.probability(0.1); await flush();
+    test.speechEnd(new Float32Array(8_000)); await flush();
+    expect(onCommand).not.toHaveBeenCalled();
+    test.speechEnd(new Float32Array(32_000)); await flush();
     expect(onCommand).toHaveBeenCalledTimes(1);
+    expect(onCommand.mock.calls[0][1].commandAudioMs).toBe(2_000);
     expect(assistant.currentState).toBe("transcribing");
     await assistant.rearm();
+    expect(test.session.resetKeyword).toHaveBeenCalledTimes(1);
+    expect(test.session.setKeywordEnabled).toHaveBeenLastCalledWith(true);
     expect(assistant.currentState).toBe("waiting");
     expect(states).toContain("wake_detected");
-    expect(states).toContain("listening_command");
+  });
+
+  it("returns to waiting when no command speech arrives", async () => {
+    const test = harness();
+    const onNoSpeech = vi.fn();
+    const assistant = new FridayAssistant({ onState: vi.fn(), onCommand: vi.fn(), onNoSpeech, onError: vi.fn() }, config, test.runtime);
+    await assistant.enable(); test.wake(); await flush(); test.timeout(); await flush();
+    expect(onNoSpeech).toHaveBeenCalledTimes(1);
+    expect(assistant.currentState).toBe("waiting");
+  });
+
+  it("cleans up after a runtime error", async () => {
+    const test = harness();
+    const onError = vi.fn();
+    const assistant = new FridayAssistant({ onState: vi.fn(), onCommand: vi.fn(), onError }, config, test.runtime);
+    await assistant.enable(); test.fail(); await flush();
+    expect(assistant.currentState).toBe("error");
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(test.session.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("can enable and disable repeatedly without retaining sessions", async () => {
+    const test = harness();
+    const assistant = new FridayAssistant({ onState: vi.fn(), onCommand: vi.fn(), onError: vi.fn() }, config, test.runtime);
+    for (let index = 0; index < 3; index += 1) { await assistant.enable(); await assistant.disable(); }
+    expect(test.runtime.initialize).toHaveBeenCalledTimes(3);
+    expect(test.session.dispose).toHaveBeenCalledTimes(3);
+  });
+
+  it("can cancel while microphone initialization is pending", async () => {
+    let release: (() => void) | undefined;
+    const session = { resetKeyword: vi.fn(async () => undefined), setKeywordEnabled: vi.fn(), dispose: vi.fn(async () => undefined) };
+    const runtime: FridayRuntime = {
+      initialize: vi.fn(async (_config, _callbacks, signal) => {
+        await new Promise<void>((resolve, reject) => {
+          release = resolve;
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        });
+        return session;
+      }),
+      now: () => 0,
+      setTimer: vi.fn(() => 1),
+      clearTimer: vi.fn(),
+    };
+    const onError = vi.fn();
+    const assistant = new FridayAssistant({ onState: vi.fn(), onCommand: vi.fn(), onError }, config, runtime);
+    const enabling = assistant.enable();
+    await flush();
+    await assistant.disable();
+    release?.();
+    await enabling;
+    expect(assistant.currentState).toBe("disabled");
+    expect(onError).not.toHaveBeenCalled();
+    expect(session.dispose).not.toHaveBeenCalled();
   });
 });

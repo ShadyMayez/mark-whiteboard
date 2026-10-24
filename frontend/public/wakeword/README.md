@@ -1,15 +1,25 @@
-# Friday wake-word asset
+# Local Friday wake word
 
-`porcupine_params.pv` is the standard English Porcupine parameter model from the official Picovoice Porcupine repository.
+Friday wake detection is fully local and requires no account or API key.
 
-Before enabling Friday, train/download a custom **Friday** keyword for **Web (WASM)** in Picovoice Console and save it here as:
+- `sherpa/preload.data` and `sherpa/preload.js.metadata` package the official `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20` 3M model for WebAssembly.
+- `friday.json` is the runtime keyword configuration.
+- `keywords.txt` records the exact official sherpa-onnx keyword-file form.
+- `vad/silero_vad_v5.onnx` and `vad/vad.worklet.bundle.min.js` provide local command endpointing through `@ricky0123/vad-web`.
+- `onnx/` contains the self-hosted ONNX Runtime Web files used by Silero VAD.
 
-```text
-friday.ppn
+The Friday tokens were generated rather than hand-written:
+
+```bash
+sherpa-onnx-cli text2token \
+  --tokens MODEL/tokens.txt \
+  --tokens-type phone+ppinyin \
+  --lexicon MODEL/en.phone \
+  keywords_raw.txt keywords.txt
 ```
 
-If the downloaded filename is different, either rename it or set `VITE_FRIDAY_KEYWORD_PATH` in `frontend/.env.local`.
+Input: `FRIDAY :1.0 #0.25 @FRIDAY`
 
-The application intentionally does not include an AccessKey. Copy `frontend/.env.example` to `frontend/.env.local`, set `VITE_PICOVOICE_ACCESS_KEY`, and keep that local file uncommitted.
+Output: `F R AY1 D IY0 :1.0 #0.25 @FRIDAY`
 
-Review Picovoice account, licensing, and client-side key exposure before any public deployment.
+All wake and VAD assets are served from this application. After the page assets are present, wake detection makes no cloud or third-party runtime requests.

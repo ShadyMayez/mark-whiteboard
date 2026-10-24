@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTransitionFriday, SpeechEndpoint, transitionFriday } from "./fridayState";
+import { canTransitionFriday, transitionFriday } from "./fridayState";
 
 describe("Friday state machine", () => {
   it("accepts the normal wake-to-update lifecycle", () => {
@@ -16,17 +16,8 @@ describe("Friday state machine", () => {
     expect(canTransitionFriday("listening_command", "error")).toBe(true);
     expect(canTransitionFriday("transcribing", "disabled")).toBe(true);
   });
-});
-
-describe("Cobra speech endpoint", () => {
-  it("waits for speech and ignores idle silence", () => {
-    const endpoint = new SpeechEndpoint(0.65, 1000);
-    expect(endpoint.observe(0.1, 5000)).toEqual({ speechStarted: false, ended: false, endpointDelayMs: 0 });
-  });
-  it("ends after sustained silence but not a natural pause", () => {
-    const endpoint = new SpeechEndpoint(0.65, 1000);
-    endpoint.observe(0.9, 100);
-    expect(endpoint.observe(0.2, 800).ended).toBe(false);
-    expect(endpoint.observe(0.1, 1100).ended).toBe(true);
+  it("pauses in clarification and resumes understanding", () => {
+    expect(transitionFriday("routing", "clarification")).toBe("clarification");
+    expect(transitionFriday("clarification", "understanding")).toBe("understanding");
   });
 });
