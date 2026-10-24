@@ -33,7 +33,7 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
 LLM_KEEP_ALIVE = os.getenv("JARVIS_LLM_KEEP_ALIVE", "15m")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
 
 LLM_PROVIDER = os.getenv("JARVIS_LLM_PROVIDER", "gemini" if GEMINI_API_KEY else "openrouter")
 LLM_MODEL = GEMINI_MODEL if LLM_PROVIDER == "gemini" else OPENROUTER_MODEL
