@@ -78,6 +78,9 @@ class WorkflowRouter:
     def __init__(self, model: RouterModel | None = None) -> None:
         if model is not None:
             self.model = model
+        elif LLM_PROVIDER == "gemini":
+            from services.gemini_planner import GeminiWorkflowRouter
+            self.model = GeminiWorkflowRouter()
         elif LLM_PROVIDER == "openrouter":
             self.model = OpenRouterWorkflowRouter()
         else:

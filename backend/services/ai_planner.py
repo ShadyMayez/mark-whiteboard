@@ -56,7 +56,13 @@ def build_new_graph(plan: AIPlan) -> Graph:
 
 class AIPlanner:
     def __init__(self, model: PlannerModel | None = None) -> None:
-        self.model = model if model is not None else OpenRouterService()
+        if model is not None:
+            self.model = model
+        elif LLM_PROVIDER == "gemini":
+            from services.gemini_planner import GeminiPlannerService
+            self.model = GeminiPlannerService()
+        else:
+            self.model = OpenRouterService()
 
     def interpret(self, transcript: str, graph: Graph) -> InterpretResult:
         original = graph.model_copy(deep=True)
@@ -101,6 +107,7 @@ class AIPlanner:
                 if "429" in last_error or "All OpenRouter" in last_error or "rate-limit" in last_error or "401" in last_error:
                     break
 
-        if "OpenRouter" in last_error or "HTTP" in last_error or "URL" in last_error or "429" in last_error or "401" in last_error or "404" in last_error or "rate-limit" in last_error:
-            return InterpretResult(status="rejected", graph=original, reply="AI planner is temporarily unavailable via OpenRouter. Please try again.", errors=["AI planner is unavailable."], timings_ms={"llm": total_llm})
+        if "OpenRouter" in last_error or "Gemini" in last_error or "HTTP" in last_error or "URL" in last_error or "429" in last_error or "401" in last_error or "404" in last_error or "rate-limit" in last_error:
+            provider_label = "Gemini" if LLM_PROVIDER == "gemini" else "OpenRouter"
+            return InterpretResult(status="rejected", graph=original, reply=f"AI planner is temporarily unavailable via {provider_label}. Please try again.", errors=["AI planner is unavailable."], timings_ms={"llm": total_llm})
         return InterpretResult(status="rejected", graph=original, reply="I couldn't apply that workflow change.", errors=[last_error], timings_ms={"llm": total_llm})
