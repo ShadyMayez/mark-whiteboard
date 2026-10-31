@@ -12,10 +12,15 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 .brand small { color: #3c4043; font-size: 12px; border-left: 1px solid #d9dce1; padding-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
 .backend-status { display: inline-flex; align-items: center; gap: 8px; color: #5f6368; font-size: 13px; white-space: nowrap; }
 .backend-status strong { font-weight: 600; }
-.history-controls { display: inline-flex; gap: 6px; }
-.history-controls button { height: 30px; min-width: 30px; border: 1px solid #c7cbd1; border-radius: 6px; padding: 0 5px; color: #3c4043; background: #fff; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
-.history-controls button:hover { background: #f1f3f4; }
-.history-controls button:disabled { opacity: .45; cursor: not-allowed; }
+/* Undo / Redo / Undo-AI living inside Excalidraw's editing toolbar */
+.jv-toolbar-history { display: inline-flex; align-items: center; gap: 2px; margin-left: 2px; vertical-align: middle; }
+.jv-toolbar-divider { width: 1px; height: 1.5rem; margin: 0 .3rem; background: var(--default-border-color, #e2e8f0); }
+.jv-tool { height: var(--default-button-size, 2.25rem); min-width: var(--default-button-size, 2.25rem); display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 0 6px; border: 0; border-radius: var(--border-radius-lg, 8px); color: var(--icon-fill-color, #1b1b1f); background: transparent; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.jv-tool:hover:not(:disabled) { background: var(--button-hover-bg, #f1f0ff); }
+.jv-tool:active:not(:disabled) { background: var(--button-active-bg, #e0dfff); }
+.jv-tool:disabled { opacity: .35; cursor: not-allowed; }
+.jv-tool-ai { color: #4f46e5; }
+.jv-tool-ai span { letter-spacing: .02em; }
 .generate-diagram, .clear-board, .type-cmd-btn { border: 1px solid #c7cbd1; border-radius: 6px; padding: 6px 10px; color: #3c4043; background: #fff; font: inherit; font-size: 12px; cursor: pointer; transition: background 0.15s ease; }
 .generate-diagram:hover, .clear-board:hover, .type-cmd-btn:hover { background: #f1f3f4; }
 .type-cmd-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
@@ -256,3 +261,120 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 @keyframes mic-pulse { 50% { box-shadow: 0 0 0 6px rgba(179,38,30,.16); } }
 @media (max-width: 760px) { .topbar { gap: 8px; padding: 0 10px; } .brand span, .backend-status span:first-child { display: none; } .brand small { max-width: 100px; } .clear-board { padding: 6px; } .workflow-sidebar { width: 170px; flex-basis: 170px; } }
 
+
+/* ================================================================
+   Vocus Studios theme — black stage, red curtain light, white serif.
+   Placed last so it overrides the base light styles above.
+   ================================================================ */
+:root {
+  --vx-black: #070303;
+  --vx-ink: #0e0606;
+  --vx-panel: #140909;
+  --vx-card: #1b0c0c;
+  --vx-card-hover: #241010;
+  --vx-line: #331414;
+  --vx-line-strong: #4a1a17;
+  --vx-red: #e8411f;
+  --vx-red-deep: #b3200e;
+  --vx-red-glow: rgba(232, 65, 31, .35);
+  --vx-text: #f6ecea;
+  --vx-muted: #b59a95;
+  --vx-faint: #7d625d;
+  color: var(--vx-text);
+  background: var(--vx-black);
+  color-scheme: dark;
+}
+.app-shell { background: var(--vx-black); color: var(--vx-text); }
+
+.topbar { min-height: 64px; border-bottom: 1px solid var(--vx-line); background: linear-gradient(90deg, #0a0404 0%, #1a0606 55%, #0a0404 100%); }
+.brand { align-items: center; gap: 14px; }
+.vocus-logo { display: inline-flex; align-items: baseline; gap: 1px; color: #fff; text-decoration: none; line-height: 1; white-space: nowrap; }
+.vocus-logo b { font-family: "DM Serif Display", "Playfair Display", Georgia, serif; font-weight: 400; font-size: 30px; letter-spacing: -.5px; }
+.vocus-logo i { width: 7px; height: 7px; margin: 0 2px; border-radius: 50%; background: var(--vx-red); box-shadow: 0 0 10px var(--vx-red-glow); align-self: flex-end; margin-bottom: 4px; }
+.vocus-logo em { font-family: "DM Serif Display", Georgia, serif; font-style: normal; font-size: 16px; color: #f1e4e1; }
+.brand-divider { width: 1px; height: 26px; background: var(--vx-line-strong); }
+.brand h1 { font-size: 15px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--vx-text); }
+.brand span { color: var(--vx-muted); font-size: 13px; }
+.brand small { color: var(--vx-muted); border-left-color: var(--vx-line-strong); }
+
+.backend-status { color: var(--vx-muted); }
+.connected { color: #4ade80; }
+.disconnected { color: #ff6b57; }
+.checking { color: #fbbf24; }
+
+.generate-diagram, .clear-board, .type-cmd-btn { border: 1px solid var(--vx-line-strong); border-radius: 999px; padding: 7px 14px; color: var(--vx-text); background: var(--vx-card); font-weight: 600; }
+.generate-diagram:hover, .clear-board:hover, .type-cmd-btn:hover { background: var(--vx-card-hover); border-color: var(--vx-red-deep); }
+.clear-board:disabled { opacity: .4; cursor: not-allowed; }
+
+.error-banner { color: #ffd4cc; background: linear-gradient(90deg, #3a0b07, #1c0606); border-bottom: 1px solid #5a160e; }
+.clarification-banner { color: #ffe2b8; background: linear-gradient(90deg, #2e1506, #1a0a05); border-bottom: 1px solid #5a2a0e; }
+.dismiss-banner-btn { color: inherit; }
+.workflow-choices button { border-color: var(--vx-red-deep); color: var(--vx-text); background: var(--vx-card); }
+.clarification-choices .choice-btn { border-color: var(--vx-red); color: #ffd9cf; background: var(--vx-card); box-shadow: none; }
+.clarification-choices .choice-btn:hover { background: var(--vx-red); color: #fff; box-shadow: 0 2px 10px var(--vx-red-glow); }
+
+.workflow-sidebar { border-right: 1px solid var(--vx-line); background: linear-gradient(180deg, #0f0606, #090404); }
+.sidebar-heading { color: var(--vx-text); letter-spacing: .04em; }
+.sidebar-heading span, .sidebar-subheading { color: var(--vx-faint); }
+.sidebar-subheading { text-transform: uppercase; letter-spacing: .08em; font-size: 10px; }
+.session-card, .workflow-card, .new-workflow { border: 1px solid var(--vx-line); color: var(--vx-text); background: var(--vx-card); }
+.session-card:hover, .workflow-card:hover, .new-workflow:hover { background: var(--vx-card-hover); }
+.session-card.active, .workflow-card.active, .new-workflow.active { border-color: var(--vx-red); background: linear-gradient(135deg, #2a0d09, #170707); box-shadow: inset 3px 0 var(--vx-red), 0 0 18px rgba(232, 65, 31, .12); }
+.session-card small, .workflow-card small { color: var(--vx-faint); }
+.workflow-card span { color: var(--vx-muted); }
+.card-menu { color: var(--vx-faint); }
+.card-menu:hover { border-color: var(--vx-line-strong); background: var(--vx-card); color: var(--vx-text); }
+.new-workflow { border-color: var(--vx-red-deep); color: #ffd9cf; }
+.new-session { border-color: var(--vx-line-strong); color: var(--vx-muted); background: transparent; }
+.new-session:hover { background: var(--vx-card); color: var(--vx-text); }
+
+/* The stage: black with a soft red curtain light, the canvas draws transparently over it. */
+.whiteboard {
+  background:
+    radial-gradient(ellipse 45% 55% at 42% 45%, rgba(190, 40, 14, .30), rgba(120, 18, 8, .10) 55%, transparent 75%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, .22) 0 14px, rgba(255, 255, 255, .012) 14px 22px, rgba(0, 0, 0, .18) 22px 34px),
+    linear-gradient(180deg, #170505 0%, #0b0303 60%, #050202 100%);
+}
+.active-workflow-title { border: 1px solid var(--vx-line-strong); color: var(--vx-text); background: rgba(20, 8, 8, .85); backdrop-filter: blur(6px); }
+
+/* Excalidraw dark UI tuned to Vocus; true colours on the canvas (no inversion filter). */
+.whiteboard .excalidraw.theme--dark {
+  --theme-filter: none;
+  --island-bg-color: rgba(20, 9, 9, .94);
+  --default-bg-color: #0e0606;
+  --input-bg-color: #0e0606;
+  --input-border-color: #3a1612;
+  --popup-secondary-bg-color: #1b0c0c;
+  --default-border-color: #3a1612;
+  --button-hover-bg: #2a0f0c;
+  --button-active-bg: #3d130e;
+  --color-primary: #ff5a36;
+  --color-primary-darker: #ff6e4d;
+  --color-primary-darkest: #ff8566;
+  --color-primary-hover: #ff6e4d;
+  --color-primary-light: #4a1a14;
+  --color-primary-light-darker: #5a1f17;
+  --color-selection: #ff5a36;
+  --color-surface-primary-container: #4a1a14;
+  --color-on-primary-container: #ffd9cf;
+  --scrollbar-thumb: #3a1612;
+}
+.whiteboard .excalidraw.theme--dark canvas { filter: none; }
+.jv-tool-ai { color: #ff6e4d; }
+
+/* Voice widget and typed prompt in Vocus red */
+.mark-circle-btn { background: radial-gradient(circle at 35% 30%, #3a0d08, #0e0505); border: 1px solid var(--vx-line-strong); box-shadow: 0 10px 30px rgba(0, 0, 0, .6), 0 0 24px rgba(232, 65, 31, .25); }
+.mark-circle-btn.recording { background: radial-gradient(circle at 35% 30%, #ff5a36, #b3200e); }
+.mark-circle-btn.thinking { background: radial-gradient(circle at 35% 30%, #3a0d08, #0e0505); box-shadow: 0 0 28px rgba(232, 65, 31, .5); }
+.mark-circle-btn.thinking:hover { background: #5a160e; }
+.manual-text-prompt { background: rgba(18, 8, 8, .96); box-shadow: 0 12px 40px rgba(0, 0, 0, .65), 0 0 0 1px var(--vx-line-strong), 0 0 30px rgba(232, 65, 31, .15); }
+.manual-text-prompt input { color: var(--vx-text); }
+.manual-text-prompt input::placeholder { color: var(--vx-faint); }
+.manual-text-prompt button { background: var(--vx-red); }
+.manual-text-prompt button:disabled { background: #4a1a14; color: #b59a95; cursor: not-allowed; }
+.manual-text-prompt .close-text-btn { color: var(--vx-muted); }
+.manual-text-prompt .close-text-btn:hover { color: #fff; background: var(--vx-card-hover); }
+.active-workflow-title { left: 62px; top: 14px; }
+/* Solid black top bar and sidebar. */
+.topbar { background: #000; border-bottom-color: #1f0a0a; }
+.workflow-sidebar { background: #000; border-right-color: #1f0a0a; }

@@ -4,8 +4,10 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import "@excalidraw/excalidraw/index.css";
 import { CommandInput } from "./components/CommandInput";
+import { EditingBarHistory } from "./components/EditingBarHistory";
 import type { Graph } from "./graph/types";
-import { dagreRenderer } from "./graph/dagreRenderer";
+import { dagreRenderer, RENDERER_SOURCE } from "./graph/dagreRenderer";
+import { BOARD_BACKGROUND, MANUAL_STROKE_COLOR } from "./graph/theme";
 import { getHealth, interpretCommand, parseCommand, routeWorkflow, transcribeAudio, type HealthResponse } from "./services/api";
 import { recordAudio, stopRecording, type RecorderState } from "./services/audioRecorder";
 import type { FridayState } from "./services/fridayState";
@@ -22,7 +24,7 @@ function tagElements(elements: readonly ExcalidrawElement[], workflowId: string)
     const startBinding = source.startBinding ? { ...source.startBinding, elementId: idMap.get(source.startBinding.elementId) ?? source.startBinding.elementId } : source.startBinding;
     const endBinding = source.endBinding ? { ...source.endBinding, elementId: idMap.get(source.endBinding.elementId) ?? source.endBinding.elementId } : source.endBinding;
     const boundElements = source.boundElements?.map((binding: any) => ({ ...binding, id: idMap.get(binding.id) ?? binding.id }));
-    return { ...source, id: idMap.get(source.id) ?? source.id, containerId: source.containerId ? idMap.get(source.containerId) ?? source.containerId : source.containerId, startBinding, endBinding, boundElements, groupIds: [...(source.groupIds ?? []), `jv-group-${workflowId}`], customData: { ...(source.customData ?? {}), workflowId } } as ExcalidrawElement;
+    return { ...source, id: idMap.get(source.id) ?? source.id, containerId: source.containerId ? idMap.get(source.containerId) ?? source.containerId : source.containerId, startBinding, endBinding, boundElements, groupIds: [...(source.groupIds ?? []).map((group: string) => `jv-${workflowId}-${group}`), `jv-group-${workflowId}`], customData: { ...(source.customData ?? {}), workflowId } } as ExcalidrawElement;
   });
 }
 function offsetElements(elements: readonly ExcalidrawElement[], dx: number, dy = 0): ExcalidrawElement[] {
@@ -32,9 +34,12 @@ function elementBounds(elements: readonly ExcalidrawElement[]) {
   return elements.reduce((bounds, element) => ({ left: Math.min(bounds.left, element.x), right: Math.max(bounds.right, element.x + element.width) }), { left: Infinity, right: -Infinity });
 }
 const defaultExcalidrawAppState = {
-  gridModeEnabled: true,
+  gridModeEnabled: false,
   zenModeEnabled: true,
-  currentItemFontFamily: 2,
+  theme: "dark",
+  viewBackgroundColor: BOARD_BACKGROUND,
+  currentItemStrokeColor: MANUAL_STROKE_COLOR,
+  currentItemFontFamily: 6,
   currentItemRoughness: 0,
   currentItemStrokeWidth: 2,
 } as const;
@@ -88,18 +93,26 @@ export function App() {
   const [recorderState, setRecorderState] = useState<RecorderState>("idle");
   const [fridayDuration, setFridayDuration] = useState<number>(0);
   const [showTextInput, setShowTextInput] = useState(false);
+  const [boardHost, setBoardHost] = useState<HTMLElement | null>(null);
+  const undoAiRef = useRef<() => void>(() => undefined);
   const fridayTimerRef = useRef<number | null>(null);
   const saveTimer = useRef<number | null>(null);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "/" && !["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName)) {
+      const typing = ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName);
+      if (e.key === "/" && !typing) {
         e.preventDefault();
         setShowTextInput((v) => !v);
       }
+      if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === "KeyZ" && !typing) {
+        e.preventDefault();
+        e.stopPropagation();
+        undoAiRef.current();
+      }
     };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
   }, []);
 
   useEffect(() => {
@@ -151,9 +164,9 @@ export function App() {
   useEffect(() => {
     if (!api || !activeSession || activeSession.workflows.length === 0 || upgradedSessionIds.current.has(activeSession.id)) return;
     const managed = activeSession.boardElements.filter((element) => element.customData?.jarvis === true);
-    if (managed.length > 0 && managed.every((element) => element.customData?.source === "dagre")) { upgradedSessionIds.current.add(activeSession.id); return; }
+    if (managed.length > 0 && managed.every((element) => element.customData?.source === RENDERER_SOURCE)) { upgradedSessionIds.current.add(activeSession.id); return; }
     upgradedSessionIds.current.add(activeSession.id);
-    void renderSession(activeSession).then((elements) => { setSessionBoardElements(activeSession.id, elements); api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); if (elements.length) api.scrollToContent(elements, { fitToViewport: true, animate: false }); }).catch((reason) => { console.error("Dagre session render failed", reason); setError("Unable to render this session's workflows."); });
+    void renderSession(activeSession).then((elements) => { setSessionBoardElements(activeSession.id, elements); api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); if (elements.length) api.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.85, animate: false }); }).catch((reason) => { console.error("Dagre session render failed", reason); setError("Unable to render this session's workflows."); });
   }, [api, activeSession?.id]);
 
   const commitExistingWorkflow = async (workflow: Workflow, nextGraph: Graph, addHistory: boolean, fromFriday = false) => {
@@ -167,7 +180,7 @@ export function App() {
       const elements = await renderSession(updatedSession, updatedSession.workflows);
       setWorkspace((current) => ({ ...current, activeSessionId: targetSession.id, activeWorkflowId: workflow.id, sessions: current.sessions.map((session) => session.id === targetSession.id ? { ...updatedSession, boardElements: elements } : session) }));
       setCreatingNew(false); setSessionBoardElements(targetSession.id, elements);
-      api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, animate: true });
+      api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER }); if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.85, animate: true });
     } catch (reason) {
       console.error("Failed to commit existing workflow", reason);
     } finally {
@@ -193,7 +206,7 @@ export function App() {
         setCreatingNew(false);
         setSessionBoardElements(newSessionState.id, elements);
         api?.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
-        if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, animate: true });
+        if (elements.length) api?.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.85, animate: true });
       }
     } catch (reason) {
       console.error("Failed to render/commit new workflow", reason);
@@ -316,6 +329,12 @@ export function App() {
       onNoSpeech: () => {
         setMessage("Mark did not hear a command. Waiting for Mark again.");
         setVoiceStage(null);
+        setCommand("");
+      },
+      onFalseWake: () => {
+        // Heard "market", "مركز", … rather than "Mark": drop it quietly.
+        setVoiceStage(null);
+        setCommand("");
       },
       onError: (reason) => {
         console.info("Mark wake listener error:", reason.message);
@@ -400,7 +419,7 @@ export function App() {
   const switchSession = (session: Session) => { setCreatingNew(false); setWorkspace((current) => ({ ...current, activeSessionId: session.id, activeWorkflowId: session.workflows[0]?.id ?? null })); setMessage(""); setError(null); setClarification(null); setClarificationChoices([]); };
   const beginNewWorkflow = () => { if (!activeSession) return; setCreatingNew(true); setMessage("Describe the new workflow. It will be added beside the workflows in this session."); setError(null); setClarification(null); setClarificationChoices([]); };
   const beginNewSession = () => { const created = newSession(workspace); setWorkspace(created.workspace); setCreatingNew(true); setMessage("Describe the first workflow for this new session."); setError(null); setClarification(null); setClarificationChoices([]); };
-  const triggerHistory = (testId: "button-undo" | "button-redo") => document.querySelector<HTMLButtonElement>(`.excalidraw [data-testid="${testId}"]`)?.click();
+  undoAiRef.current = () => { void undoAiChange(); };
   const backendStatus = health ? "Connected" : healthError ? "Disconnected" : "Checking…"; const busy = status !== "idle";
   const stageLabel = voiceStage === "listening" ? "Listening…" : voiceStage === "transcribing" ? "Transcribing…" : voiceStage === "understanding" ? "Understanding…" : voiceStage === "choosing" ? "Choosing workflow…" : voiceStage === "updating" ? "Updating workflow…" : voiceStage === "done" ? "Done" : null;
 
@@ -422,21 +441,16 @@ export function App() {
     <main className="app-shell">
       <header className="topbar">
         <div className="brand">
+          <span className="vocus-logo" aria-label="vocus studios"><b>vocus</b><i /><em>studios</em></span>
+          <span className="brand-divider" aria-hidden="true" />
           <h1>Mark</h1>
-          <span>Voice-to-Whiteboard Demo</span>
+          <span>AI Voice Whiteboard</span>
           {activeSession && <small>{activeSession.title}</small>}
         </div>
         <div className="backend-status" aria-label={`Backend ${backendStatus}`}>
           <span>Backend</span>
           <span className={`status-dot ${health ? "connected" : healthError ? "disconnected" : "checking"}`} />
           <strong className={health ? "connected" : healthError ? "disconnected" : "checking"}>{backendStatus}</strong>
-        </div>
-        <div className="history-controls">
-          <button type="button" aria-label="Undo AI Change" disabled={!activeWorkflow?.graphHistory.length || busy} onClick={() => void undoAiChange()}>
-            ↶ <span>AI</span>
-          </button>
-          <button type="button" aria-label="Undo" onClick={() => triggerHistory("button-undo")}>↶</button>
-          <button type="button" aria-label="Redo" onClick={() => triggerHistory("button-redo")}>↷</button>
         </div>
         <button
           className="type-cmd-btn"
@@ -557,7 +571,7 @@ export function App() {
           </button>
         </aside>
 
-        <section className="whiteboard" aria-label="Whiteboard">
+        <section className="whiteboard" aria-label="Whiteboard" ref={setBoardHost}>
           <div className="active-workflow-title">
             {creatingNew
               ? "New workflow in session"
@@ -567,12 +581,14 @@ export function App() {
           </div>
           <Excalidraw
             key={creatingNew ? `new-${activeSession?.id ?? "session"}` : activeSession?.id ?? "empty"}
+            theme="dark"
             initialData={{ elements: activeSession?.boardElements ?? [], appState: defaultExcalidrawAppState }}
             excalidrawAPI={setApi}
             onChange={(next) => {
               if (activeSession) setSessionBoardElements(activeSession.id, next as ExcalidrawElement[]);
             }}
           />
+          <EditingBarHistory host={boardHost} canUndoAi={!!activeWorkflow?.graphHistory.length && !busy} onUndoAi={() => void undoAiChange()} />
         </section>
       </div>
 

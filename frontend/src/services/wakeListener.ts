@@ -23,6 +23,16 @@ export interface WakeConfig {
   preSpeechPadMs: number;
   minSpeechMs: number;
   maxCommandMs: number;
+  /** Only accept "Mark" when it starts a new utterance (after a pause). Kills mid-sentence false wakes. */
+  requirePause?: boolean;
+  /** Minimum silence before the utterance that contains "Mark". */
+  leadingSilenceMs?: number;
+  /** "Mark" must be detected within this window from the utterance onset. */
+  wakeWindowMs?: number;
+  /** Cancel silently when nothing is said after the wake word for this long. */
+  noCommandMs?: number;
+  /** Window in which the live transcript may still reject a wake (e.g. "market", "مركز"). */
+  verifyWakeMs?: number;
 }
 
 export type FridayConfig = WakeConfig;
@@ -42,6 +52,7 @@ export interface WakeAssistantCallbacks {
   onCancel?: () => void;
   onMaxTimeout?: () => void;
   onNoSpeech?: () => void;
+  onFalseWake?: (reason: string) => void;
   onError: (error: Error) => void;
 }
 
@@ -58,7 +69,8 @@ export type FridayVoiceSession = WakeVoiceSession;
 
 export interface WakeRuntimeCallbacks {
   onDetection: (label: string) => void;
-  onAudioFrame: (frame: Float32Array) => void;
+  /** speechProbability is the VAD's per-frame speech probability, when available. */
+  onAudioFrame: (frame: Float32Array, speechProbability?: number) => void;
   onError: (error: Error) => void;
 }
 
@@ -168,6 +180,11 @@ const numeric = (value: string | undefined, fallback: number) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+const flag = (value: string | undefined, fallback: boolean) => {
+  if (value === undefined || value.trim() === "") return fallback;
+  return !["0", "false", "no", "off"].includes(value.trim().toLowerCase());
+};
+
 export function wakeConfigFromEnvironment(): WakeConfig {
   return {
     modelDataPath: import.meta.env.VITE_MARK_KWS_DATA_PATH?.trim() || import.meta.env.VITE_FRIDAY_KWS_DATA_PATH?.trim() || "/wakeword/sherpa/preload.data",
@@ -182,6 +199,11 @@ export function wakeConfigFromEnvironment(): WakeConfig {
     preSpeechPadMs: numeric(import.meta.env.VITE_MARK_PRE_SPEECH_PAD_MS ?? import.meta.env.VITE_FRIDAY_PRE_SPEECH_PAD_MS, 300),
     minSpeechMs: numeric(import.meta.env.VITE_MARK_MIN_SPEECH_MS ?? import.meta.env.VITE_FRIDAY_MIN_SPEECH_MS, 250),
     maxCommandMs: numeric(import.meta.env.VITE_MARK_MAX_COMMAND_MS ?? import.meta.env.VITE_FRIDAY_MAX_COMMAND_MS, 600_000),
+    requirePause: flag(import.meta.env.VITE_MARK_REQUIRE_PAUSE, true),
+    leadingSilenceMs: numeric(import.meta.env.VITE_MARK_LEADING_SILENCE_MS, 300),
+    wakeWindowMs: numeric(import.meta.env.VITE_MARK_WAKE_WINDOW_MS, 1_600),
+    noCommandMs: numeric(import.meta.env.VITE_MARK_NO_COMMAND_MS, 6_000),
+    verifyWakeMs: numeric(import.meta.env.VITE_MARK_VERIFY_WAKE_MS, 3_000),
   };
 }
 
@@ -293,6 +315,26 @@ export function cleanMarkTranscript(text: string): string {
 
 export const cleanFridayTranscript = cleanMarkTranscript;
 
+const EXACT_WAKE_TOKENS = new Set(["mark", "marc", "marck", "marks", "marky", "مارك", "ماركو"]);
+const normalizeToken = (word: string) => word.replace(/[^\w\u0600-\u06ff]/gu, "").toLowerCase();
+
+/**
+ * Looks at the first words of the live transcript (aligned to the utterance onset)
+ * and returns a reason when the keyword spotter clearly matched part of a longer
+ * word — "market", "remark", "bookmark", "مركز", "ماركت" … — instead of "Mark".
+ * Unknown transcripts return null: we only reject when we are sure.
+ */
+export function detectFalseWake(text: string): string | null {
+  const tokens = text.trim().split(/\s+/).map(normalizeToken).filter(Boolean).slice(0, 3);
+  if (tokens.length === 0) return null;
+  if (tokens.some((token) => EXACT_WAKE_TOKENS.has(token))) return null;
+  for (const token of tokens.slice(0, 2)) {
+    if (/mar[ck]/.test(token)) return `heard "${token}", not "Mark"`;
+    if (/^(?:ال)?م(?:ا|َ)?رك/.test(token)) return `heard "${token}", not "مارك"`;
+  }
+  return null;
+}
+
 const browserRuntime: WakeRuntime = {
   initialize: async (config, callbacks, signal) => {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser does not support microphone input.");
@@ -376,9 +418,9 @@ const browserRuntime: WakeRuntime = {
         onSpeechStart: () => undefined,
         onSpeechEnd: () => undefined,
         onVADMisfire: () => undefined,
-        onFrameProcessed: (_probabilities, rawFrame) => {
+        onFrameProcessed: (probabilities, rawFrame) => {
           const frame = sanitizePcmSamples(new Float32Array(rawFrame));
-          callbacks.onAudioFrame(frame);
+          callbacks.onAudioFrame(frame, probabilities.isSpeech);
           if (!keywordEnabled) return;
           frameQueue.enqueue(
             frame,
@@ -454,6 +496,17 @@ export class MarkAssistant {
   private initializeController: AbortController | null = null;
   private preRollBuffer: Float32Array[] = [];
   private commandFrames: Float32Array[] = [];
+  // Utterance tracking from VAD probabilities (hysteresis 0.5 / 0.35).
+  private hasSpeechProbability = false;
+  private speaking = false;
+  private silenceSamples = Number.POSITIVE_INFINITY;
+  private samplesSinceOnset = Number.POSITIVE_INFINITY;
+  private framesSinceOnset = Number.POSITIVE_INFINITY;
+  private onsetQualified = false;
+  // Post-wake guards.
+  private wakeVerified = false;
+  private commandSpeechSamples = 0;
+  private commandSilenceSamples = 0;
   private readonly wakeKeywords: readonly KeywordEntry[];
   private readonly stopKeywords: readonly KeywordEntry[];
 
@@ -481,7 +534,7 @@ export class MarkAssistant {
     try {
       this.session = await this.runtime.initialize(this.config, {
         onDetection: (label) => { void this.handleDetection(label); },
-        onAudioFrame: (frame) => { this.handleAudioFrame(frame); },
+        onAudioFrame: (frame, speechProbability) => { this.handleAudioFrame(frame, speechProbability); },
         onError: (error) => this.fail(error),
       }, controller.signal);
       if (controller.signal.aborted) {
@@ -558,17 +611,60 @@ export class MarkAssistant {
     }
   }
 
-  private handleAudioFrame(frame: Float32Array): void {
+  private samplesFor(milliseconds: number): number {
+    return Math.round(SAMPLE_RATE * (milliseconds / 1000));
+  }
+
+  private trackSpeech(samples: number, probability: number): void {
+    this.hasSpeechProbability = true;
+    const wasSpeaking = this.speaking;
+    if (probability >= 0.5) this.speaking = true;
+    else if (probability < 0.35) this.speaking = false;
+    if (this.speaking && !wasSpeaking) {
+      this.onsetQualified = this.silenceSamples >= this.samplesFor(this.config.leadingSilenceMs ?? 300);
+      this.samplesSinceOnset = 0;
+      this.framesSinceOnset = 0;
+    }
+    this.silenceSamples = this.speaking ? 0 : this.silenceSamples + samples;
+    this.samplesSinceOnset += samples;
+    this.framesSinceOnset += 1;
+  }
+
+  /** "Mark" is only a wake word at the start of a new utterance, never inside a sentence. */
+  private wakeAllowed(): boolean {
+    if (this.config.requirePause === false || !this.hasSpeechProbability) return true;
+    return this.onsetQualified && this.samplesSinceOnset <= this.samplesFor(this.config.wakeWindowMs ?? 1_600);
+  }
+
+  private handleAudioFrame(frame: Float32Array, speechProbability?: number): void {
+    if (speechProbability !== undefined) this.trackSpeech(frame.length, speechProbability);
     if (this.state === "waiting") {
       this.pushPreRoll(frame);
     } else if (this.state === "recording_command") {
       this.commandFrames.push(new Float32Array(frame));
       this.sttSession?.sendAudioFrame(frame);
+      if (speechProbability !== undefined) this.guardEmptyCommand(frame.length);
+    }
+  }
+
+  /** A false wake followed by silence should not leave Mark recording for minutes. */
+  private guardEmptyCommand(samples: number): void {
+    if (this.speaking) {
+      this.commandSpeechSamples += samples;
+      this.commandSilenceSamples = 0;
+      return;
+    }
+    this.commandSilenceSamples += samples;
+    const noCommand = this.samplesFor(this.config.noCommandMs ?? 6_000);
+    if (this.commandSilenceSamples >= noCommand && this.commandSpeechSamples < this.samplesFor(400)) {
+      void this.abandonRecording(() => this.callbacks.onNoSpeech?.());
     }
   }
 
   private pushPreRoll(frame: Float32Array): void {
-    const maxPreRollSamples = Math.round(SAMPLE_RATE * (this.config.preSpeechPadMs / 1000));
+    // Keep enough history to replay the whole wake utterance to the transcriber.
+    const keepMs = Math.max(this.config.preSpeechPadMs, (this.config.wakeWindowMs ?? 1_600) + 400);
+    const maxPreRollSamples = Math.round(SAMPLE_RATE * (keepMs / 1000));
     this.preRollBuffer.push(new Float32Array(frame));
     let currentSamples = this.preRollBuffer.reduce((acc, f) => acc + f.length, 0);
     while (currentSamples > maxPreRollSamples && this.preRollBuffer.length > 1) {
@@ -584,6 +680,13 @@ export class MarkAssistant {
 
     if (this.state === "waiting") {
       if (normalized === "mark" || normalized === "friday") {
+        if (!this.wakeAllowed()) {
+          console.info("[Mark KWS] Ignored: wake word was not at the start of an utterance");
+          return;
+        }
+        this.wakeVerified = false;
+        this.commandSpeechSamples = 0;
+        this.commandSilenceSamples = 0;
         this.wakeDetectedAt = this.runtime.now();
         this.recordingStartedAt = this.runtime.now();
         this.setState("recording_command");
@@ -591,23 +694,25 @@ export class MarkAssistant {
         // Start ElevenLabs Realtime STT session immediately on wake
         try {
           const stt = new ElevenLabsRealtimeSession({
-            onPartialTranscript: (text) => this.callbacks.onPartialTranscript?.(text),
+            onPartialTranscript: (text) => {
+              if (this.verifyWakeTranscript(text)) this.callbacks.onPartialTranscript?.(text);
+            },
             onError: (err) => console.warn("[MarkAssistant] Scribe Realtime error:", err.message),
           });
           this.sttSession = stt;
           void stt.connect().catch((err) => {
             console.warn("[MarkAssistant] Scribe Realtime connect deferred/error:", err);
           });
-          // Feed pre-roll frames in order to avoid clipping the start of speech
-          for (const frame of this.preRollBuffer) {
+          // Replay the utterance from its onset so the transcript starts at the wake word
+          for (const frame of this.wakeUtteranceFrames()) {
             stt.sendAudioFrame(frame);
           }
         } catch (err) {
           console.warn("[MarkAssistant] Could not initialize Scribe session:", err);
         }
 
-        // Seed command recording with pre-roll rolling buffer
-        this.commandFrames = [...this.preRollBuffer];
+        // Seed command recording with the wake utterance
+        this.commandFrames = this.wakeUtteranceFrames();
         this.preRollBuffer = [];
 
         this.clearMaxTimer();
@@ -637,6 +742,60 @@ export class MarkAssistant {
         await this.cancelRecording();
       }
       // If plain "mark" is detected while recording, ignore and stay in recording_command
+    }
+  }
+
+  /** Frames from just before the utterance onset; falls back to the plain pre-roll window. */
+  private wakeUtteranceFrames(): Float32Array[] {
+    if (!this.hasSpeechProbability || !Number.isFinite(this.framesSinceOnset)) {
+      const padSamples = this.samplesFor(this.config.preSpeechPadMs);
+      const frames: Float32Array[] = [];
+      let total = 0;
+      for (let index = this.preRollBuffer.length - 1; index >= 0 && total < padSamples; index -= 1) {
+        frames.unshift(this.preRollBuffer[index]);
+        total += this.preRollBuffer[index].length;
+      }
+      return frames;
+    }
+    const padFrames = 4; // ~128 ms of lead-in at 512-sample VAD frames
+    const count = Math.min(this.preRollBuffer.length, this.framesSinceOnset + padFrames);
+    return this.preRollBuffer.slice(this.preRollBuffer.length - count);
+  }
+
+  /** Returns false (and drops the recording) when the transcript proves the wake was a false match. */
+  private verifyWakeTranscript(text: string): boolean {
+    if (this.wakeVerified || this.state !== "recording_command") return true;
+    if (this.runtime.now() - this.recordingStartedAt > (this.config.verifyWakeMs ?? 3_000)) {
+      this.wakeVerified = true;
+      return true;
+    }
+    const reason = detectFalseWake(text);
+    if (reason) {
+      console.info(`[Mark KWS] False wake rejected: ${reason}`);
+      void this.abandonRecording(() => this.callbacks.onFalseWake?.(reason));
+      return false;
+    }
+    if (text.trim().split(/\s+/).filter(Boolean).length >= 3) this.wakeVerified = true;
+    return true;
+  }
+
+  private abandoning = false;
+
+  private async abandonRecording(notify: () => void): Promise<void> {
+    if (!this.enabled || this.state !== "recording_command" || this.abandoning) return;
+    this.abandoning = true;
+    this.clearMaxTimer();
+    this.commandFrames = [];
+    this.preRollBuffer = [];
+    if (this.sttSession) {
+      this.sttSession.close();
+      this.sttSession = null;
+    }
+    notify();
+    try {
+      await this.rearm();
+    } finally {
+      this.abandoning = false;
     }
   }
 
