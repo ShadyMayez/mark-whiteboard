@@ -94,19 +94,28 @@ function migrateWorkflows(workflows: Workflow[], activeWorkflowId: string | null
   return { version: 4, activeSessionId: session.id, activeWorkflowId: active?.id ?? null, nextSession: 2, nextWorkflow: Math.max(nextWorkflow, workflows.length + 1), sessions: [session] };
 }
 
+/** Validates a stored v4 workspace (from the browser or the user's server-side container). */
+export function parseWorkspace(value: unknown): Workspace | null {
+  const parsed = value as Partial<Workspace> | null;
+  if (!parsed || parsed.version !== 4 || !Array.isArray(parsed.sessions)) return null;
+  const sessions = parsed.sessions.filter((session): session is Session => Boolean(session && typeof session.id === "string" && Array.isArray(session.workflows) && Array.isArray(session.boardElements)) && session.workflows.every(normalizeWorkflow));
+  if (sessions.length === 0) return null;
+  const activeSession = sessions.find((session) => session.id === parsed.activeSessionId) ?? sessions[0];
+  const activeWorkflow = activeSession?.workflows.find((workflow) => workflow.id === parsed.activeWorkflowId) ?? activeSession?.workflows[0];
+  return { version: 4, activeSessionId: activeSession?.id ?? null, activeWorkflowId: activeWorkflow?.id ?? null, nextSession: typeof parsed.nextSession === "number" ? parsed.nextSession : sessions.length + 1, nextWorkflow: typeof parsed.nextWorkflow === "number" ? parsed.nextWorkflow : 1, sessions };
+}
+
+export function emptyWorkspace(): Workspace {
+  const defaultSession = createSession("s1", [], [], "Workspace Session");
+  return { version: 4, activeSessionId: defaultSession.id, activeWorkflowId: null, nextSession: 2, nextWorkflow: 1, sessions: [defaultSession] };
+}
+
 export function loadWorkspace(): Workspace {
   try {
     const stored = localStorage.getItem(WORKSPACE_STORAGE_KEY);
     if (stored) {
-      const parsed = JSON.parse(stored) as Partial<Workspace>;
-      if (parsed.version === 4 && Array.isArray(parsed.sessions)) {
-        const sessions = parsed.sessions.filter((session): session is Session => Boolean(session && typeof session.id === "string" && Array.isArray(session.workflows) && Array.isArray(session.boardElements)) && session.workflows.every(normalizeWorkflow));
-        if (sessions.length > 0) {
-          const activeSession = sessions.find((session) => session.id === parsed.activeSessionId) ?? sessions[0];
-          const activeWorkflow = activeSession?.workflows.find((workflow) => workflow.id === parsed.activeWorkflowId) ?? activeSession?.workflows[0];
-          return { version: 4, activeSessionId: activeSession?.id ?? null, activeWorkflowId: activeWorkflow?.id ?? null, nextSession: typeof parsed.nextSession === "number" ? parsed.nextSession : sessions.length + 1, nextWorkflow: typeof parsed.nextWorkflow === "number" ? parsed.nextWorkflow : 1, sessions };
-        }
-      }
+      const parsed = parseWorkspace(JSON.parse(stored));
+      if (parsed) return parsed;
     }
     const v3 = localStorage.getItem(WORKSPACE_V3_STORAGE_KEY);
     if (v3) {
@@ -127,8 +136,7 @@ export function loadWorkspace(): Workspace {
       if (Array.isArray(elements) && elements.length > 0) return migrateWorkflows([createWorkflow("w1", emptyGraph(), [], elements)], "w1", 2);
     }
   } catch { /* corrupt storage starts as an empty workspace */ }
-  const defaultSession = createSession("s1", [], [], "Workspace Session");
-  return { version: 4, activeSessionId: defaultSession.id, activeWorkflowId: null, nextSession: 2, nextWorkflow: 1, sessions: [defaultSession] };
+  return emptyWorkspace();
 }
 
 export function newSession(workspace: Workspace, title = "New Session"): { workspace: Workspace; session: Session } {

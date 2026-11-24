@@ -9,8 +9,8 @@ const spotter = await createKeywordSpotter({
   model: { data, metadata },
   keywords: [{
     label: config.label,
-    score: 1.5,
-    threshold: 0.25,
+    score: 2.2,
+    threshold: 0.16,
     matches: config.wakeKeywords[0].matches,
   }],
   maxActivePaths: 6,

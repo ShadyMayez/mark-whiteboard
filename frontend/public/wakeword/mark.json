@@ -9,7 +9,8 @@
         { "tokens": ["M", "AA2", "R", "K"] },
         { "tokens": ["M", "AA0", "R", "K"] },
         { "tokens": ["M", "AH1", "R", "K"] },
-        { "tokens": ["M", "AE1", "R", "K"] }
+        { "tokens": ["M", "AE1", "R", "K"] },
+        { "tokens": ["M", "AO1", "R", "K"] }
       ]
     }
   ],
@@ -28,7 +29,9 @@
       "matches": [
         { "tokens": ["M", "AA1", "R", "K", "EH1", "N", "D"] },
         { "tokens": ["M", "AA2", "R", "K", "EH1", "N", "D"] },
-        { "tokens": ["M", "AH1", "R", "K", "EH1", "N", "D"] }
+        { "tokens": ["M", "AH1", "R", "K", "EH1", "N", "D"] },
+        { "tokens": ["M", "AE1", "R", "K", "EH1", "N", "D"] },
+        { "tokens": ["M", "AA1", "R", "K", "IH1", "N", "D"] }
       ]
     },
     {

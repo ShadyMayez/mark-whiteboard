@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MarkAssistant,
   FridayAssistant,
+  MicAgc,
   SerialFrameQueue,
   cleanMarkTranscript,
   cleanFridayTranscript,
+  detectFalseWake,
   sanitizePcmSamples,
+  type WakeAssistantCallbacks,
   type WakeCaptureMetrics,
   type WakeConfig,
   type WakeRuntime,
@@ -56,7 +59,11 @@ function harness() {
       now += 600;
       callbacks?.onDetection(label);
     },
-    audioFrame: (frame: Float32Array) => callbacks?.onAudioFrame(frame),
+    audioFrame: (frame: Float32Array, speechProbability?: number) => callbacks?.onAudioFrame(frame, speechProbability),
+    // 512-sample VAD frames (32 ms) with a fixed speech probability.
+    vadFrames: (milliseconds: number, speechProbability: number) => {
+      for (let i = 0; i < Math.round(milliseconds / 32); i += 1) callbacks?.onAudioFrame(new Float32Array(512), speechProbability);
+    },
     fail: (error = new Error("test failure")) => callbacks?.onError(error),
     timeout: () => timerCallback?.(),
     setNow: (value: number) => { now = value; },
@@ -406,5 +413,204 @@ describe("sanitizePcmSamples", () => {
     const raw = new Float32Array([NaN, Infinity, -Infinity, 0.25]);
     const clamped = sanitizePcmSamples(raw);
     expect(Array.from(clamped)).toEqual([0, 0, 0, 0.25]);
+  });
+});
+
+describe("Mark false-wake protection", () => {
+  const make = (test: ReturnType<typeof harness>, extra: Partial<WakeAssistantCallbacks> = {}) =>
+    new MarkAssistant({ onState: vi.fn(), onCommand: vi.fn(), onError: vi.fn(), ...extra }, { ...config, noCommandMs: 3_000 }, test.runtime);
+
+  it("ignores Mark detected in the middle of continuous speech", async () => {
+    const test = harness();
+    const assistant = make(test);
+    await assistant.enable();
+    test.vadFrames(500, 0.9); // first utterance starts
+    test.vadFrames(100, 0.1); // short word gap, not a pause
+    test.vadFrames(2_000, 0.9); // keeps talking for 2s
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("waiting");
+  });
+
+  it("ignores Mark when speech resumed after only a short gap", async () => {
+    const test = harness();
+    const assistant = make(test);
+    await assistant.enable();
+    test.vadFrames(800, 0.9);
+    test.vadFrames(150, 0.1); // too short to count as a pause
+    test.vadFrames(300, 0.9);
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("waiting");
+  });
+
+  it("accepts Mark at the start of an utterance after a pause", async () => {
+    const test = harness();
+    const assistant = make(test);
+    await assistant.enable();
+    test.vadFrames(800, 0.9);
+    test.vadFrames(600, 0.1); // clear pause
+    test.vadFrames(400, 0.9); // "Mark"
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("ignores Mark-like detections when nobody is speaking", async () => {
+    const test = harness();
+    const assistant = make(test);
+    await assistant.enable();
+    test.vadFrames(3_000, 0.05);
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("waiting");
+  });
+
+  it("can disable the pause requirement", async () => {
+    const test = harness();
+    const assistant = new MarkAssistant({ onState: vi.fn(), onCommand: vi.fn(), onError: vi.fn() }, { ...config, requirePause: false }, test.runtime);
+    await assistant.enable();
+    test.vadFrames(3_000, 0.9);
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("cancels silently when nothing is said after the wake word", async () => {
+    const test = harness();
+    const onNoSpeech = vi.fn();
+    const onCommand = vi.fn();
+    const assistant = make(test, { onNoSpeech, onCommand });
+    await assistant.enable();
+    test.vadFrames(400, 0.9);
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+    test.vadFrames(3_200, 0.05);
+    await flush();
+    expect(onNoSpeech).toHaveBeenCalledTimes(1);
+    expect(onCommand).not.toHaveBeenCalled();
+    expect(assistant.currentState).toBe("waiting");
+  });
+
+  it("keeps recording through silence once a command was spoken", async () => {
+    const test = harness();
+    const onNoSpeech = vi.fn();
+    const assistant = make(test, { onNoSpeech });
+    await assistant.enable();
+    test.vadFrames(400, 0.9);
+    test.detect("Mark");
+    await flush();
+    test.vadFrames(1_500, 0.9); // the command
+    test.vadFrames(5_000, 0.05); // thinking pause
+    await flush();
+    expect(onNoSpeech).not.toHaveBeenCalled();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+});
+
+describe("detectFalseWake", () => {
+  it("rejects English words that merely contain mark", () => {
+    expect(detectFalseWake("market research for")).not.toBeNull();
+    expect(detectFalseWake("the marketing team")).not.toBeNull();
+    expect(detectFalseWake("bookmark this")).not.toBeNull();
+    expect(detectFalseWake("remarkable")).not.toBeNull();
+  });
+
+  it("rejects Arabic words that sound like Mark", () => {
+    expect(detectFalseWake("المركز الرئيسي")).not.toBeNull();
+    expect(detectFalseWake("ماركت كبير")).not.toBeNull();
+    expect(detectFalseWake("مركب")).not.toBeNull();
+  });
+
+  it("accepts real wake phrases and rejects non-Mark when requireMark is true", () => {
+    expect(detectFalseWake("Mark, add a payment step")).toBeNull();
+    expect(detectFalseWake("hey Mark create a flow")).toBeNull();
+    expect(detectFalseWake("مارك ضيف خطوة")).toBeNull();
+    expect(detectFalseWake("Marc add login")).toBeNull();
+    expect(detectFalseWake("create a new flow")).toBeNull();
+    expect(detectFalseWake("")).toBeNull();
+
+    // Strict check: if it is not Mark, it must be rejected
+    expect(detectFalseWake("create a new flow", true)).not.toBeNull();
+    expect(detectFalseWake("hello world", true)).not.toBeNull();
+    expect(detectFalseWake("اعمل فلو جديد", true)).not.toBeNull();
+    expect(detectFalseWake("Mark add a step", true)).toBeNull();
+    expect(detectFalseWake("hey Mark add a step", true)).toBeNull();
+    expect(detectFalseWake("مارك ضيف خطوة", true)).toBeNull();
+  });
+});
+
+describe("MicAgc", () => {
+  it("boosts quiet speech toward target and soft-limits loud peaks without clipping", () => {
+    const agc = new MicAgc(1.0, 40.0, 0.05, true);
+    const tone = (amp: number, n = 512) =>
+      Float32Array.from({ length: n }, (_, i) => amp * Math.sin(i * 0.1));
+    for (let i = 0; i < 30; i += 1) agc.process(tone(0.0005));
+    let out = tone(0.004);
+    for (let i = 0; i < 250; i += 1) out = agc.process(tone(0.004));
+    const rms = Math.sqrt(out.reduce((acc, v) => acc + v * v, 0) / out.length);
+    expect(rms).toBeGreaterThan(0.02);
+    expect(rms).toBeLessThan(0.1);
+
+    const loud = agc.process(tone(0.5));
+    expect(loud.every((v) => Math.abs(v) <= 1.0)).toBe(true);
+  });
+});
+
+
+describe("Mark wakes on the first try", () => {
+  const start = async () => {
+    const test = harness();
+    const assistant = new MarkAssistant({ onState: vi.fn(), onCommand: vi.fn(), onError: vi.fn() }, config, test.runtime);
+    await assistant.enable();
+    return { test, assistant };
+  };
+
+  it("accepts a short, quiet Mark the VAD barely registers", async () => {
+    const { test, assistant } = await start();
+    test.vadFrames(1_000, 0.02); // quiet room
+    test.vadFrames(320, 0.28); // "Mark" never reaches the old 0.5 speech threshold
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("accepts Mark when the detection arrives after the word has ended", async () => {
+    const { test, assistant } = await start();
+    test.vadFrames(1_000, 0.02);
+    test.vadFrames(350, 0.8);
+    test.vadFrames(250, 0.05); // detection lags the end of the word
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("still wakes on the first Mark after a previous command was handled", async () => {
+    const { test, assistant } = await start();
+    test.vadFrames(800, 0.02);
+    test.vadFrames(350, 0.8);
+    test.detect("Mark");
+    await flush();
+    await assistant.rearm();
+    test.vadFrames(1_500, 0.03);
+    test.vadFrames(300, 0.6);
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("treats common transcriber spellings of Mark as Mark", () => {
+    expect(detectFalseWake("Mac add a payment step", true)).toBeNull();
+    expect(detectFalseWake("Mack, create a flow", true)).toBeNull();
+    expect(detectFalseWake("Merk add login", true)).toBeNull();
+    expect(detectFalseWake("مرك ضيف خطوة", true)).toBeNull();
+    expect(detectFalseWake("مارق اعمل فلو", true)).toBeNull();
+  });
+
+  it("still rejects words that only start like Mark", () => {
+    expect(detectFalseWake("marketing plan for", true)).not.toBeNull();
+    expect(detectFalseWake("المركز الرئيسي هنا", true)).not.toBeNull();
+    expect(detectFalseWake("make a new flow", true)).not.toBeNull();
   });
 });

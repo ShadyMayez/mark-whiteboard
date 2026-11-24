@@ -1,0 +1,52 @@
+# Mark demo stack: Postgres (accounts) + gateway (login, per-user containers, frontend)
+# + Cloudflare quick tunnel (public HTTPS URL). Start it with deploy/up.sh.
+name: mark
+
+services:
+  postgres:
+    image: docker.io/pgvector/pgvector:0.8.7-pg16
+    restart: always
+    environment:
+      POSTGRES_USER: mark
+      POSTGRES_DB: mark
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy/setup.sh first}
+    volumes:
+      - mark-pg:/var/lib/postgresql/data
+    networks: [mark-net]
+    # No exec health check: rootless Podman can't run them; the gateway retries the database itself.
+
+  gateway:
+    image: localhost/mark-gateway:latest
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+    restart: always
+    depends_on: [postgres]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://mark:${POSTGRES_PASSWORD}@postgres:5432/mark
+      CONTAINER_SOCKET: unix:///run/container.sock
+      TENANT_IMAGE: localhost/mark-tenant:latest
+      TENANT_NETWORK: mark-net
+    volumes:
+      # Rootless Podman (or Docker) API socket: lets the gateway start one container per user.
+      - ${CONTAINER_SOCKET_PATH:?run deploy/setup.sh first}:/run/container.sock
+    security_opt:
+      - label=disable
+    ports:
+      - "127.0.0.1:8790:8790"
+    networks: [mark-net]
+
+  tunnel:
+    image: docker.io/cloudflare/cloudflared:2024.12.2
+    restart: always
+    depends_on: [gateway]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://gateway:8790"]
+    networks: [mark-net]
+
+networks:
+  mark-net:
+    name: mark-net
+
+volumes:
+  mark-pg:
