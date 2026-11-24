@@ -41,9 +41,9 @@ export function sizeNode(node: GraphNode): NodeSize {
   const fontSize = NODE_FONT_SIZE;
   const lineHeight = fontSize * LINE_HEIGHT_RATIO;
   const isDecision = node.type === "decision";
-  const lines = measureAndWrapLabel(node.label, isDecision ? 290 : 310, fontSize);
+  const lines = measureAndWrapLabel(node.label, isDecision ? 330 : 350, fontSize);
   const measured = Math.max(...lines.map((line) => textWidth(line, fontSize)), 0);
-  const width = Math.max(isDecision ? 280 : 270, Math.ceil(measured + 88));
-  const height = Math.max(112, Math.ceil(lines.length * lineHeight + 64));
+  const width = Math.max(isDecision ? 310 : 300, Math.ceil(measured + 96));
+  const height = Math.max(124, Math.ceil(lines.length * lineHeight + 68));
   return { width, height, lines, fontSize };
 }

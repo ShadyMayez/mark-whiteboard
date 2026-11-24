@@ -4,7 +4,7 @@ import type { NodeType } from "./types";
 export const DIAGRAM_FONT_FAMILY = 6;
 export const DIAGRAM_FONT_CSS = `Nunito, "IBM Plex Sans Arabic", "Segoe UI", system-ui, sans-serif`;
 
-export const NODE_FONT_SIZE = 26;
+export const NODE_FONT_SIZE = 30;
 export const EDGE_FONT_SIZE = 20;
 export const TITLE_FONT_SIZE = 46;
 export const BADGE_SIZE = 46;
@@ -24,8 +24,9 @@ export interface NodeStyle {
 export const NODE_STYLES: Record<NodeType, NodeStyle> = {
   // start / end are hidden on the board; kept for completeness.
   start: { backgroundColor: "#e8411f", strokeColor: "#ff8a6b", textColor: "#ffffff", badgeColor: "#ff8a6b", badgeTextColor: "#1a0505" },
-  process: { backgroundColor: "#1c0c0b", strokeColor: "#e8411f", textColor: "#fbf1ee", badgeColor: "#e8411f", badgeTextColor: "#ffffff" },
-  decision: { backgroundColor: "#2a1608", strokeColor: "#f5a524", textColor: "#ffe9c7", badgeColor: "#f5a524", badgeTextColor: "#2a1205" },
+  // White cards with black text read best on the dark stage and on a projector.
+  process: { backgroundColor: "#ffffff", strokeColor: "#e8411f", textColor: "#111111", badgeColor: "#e8411f", badgeTextColor: "#ffffff" },
+  decision: { backgroundColor: "#ffffff", strokeColor: "#f5a524", textColor: "#111111", badgeColor: "#f5a524", badgeTextColor: "#2a1205" },
   end: { backgroundColor: "#7a1010", strokeColor: "#ff5a4f", textColor: "#ffffff", badgeColor: "#ff5a4f", badgeTextColor: "#ffffff" },
 };
 

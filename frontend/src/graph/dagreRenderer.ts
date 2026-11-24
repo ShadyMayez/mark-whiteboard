@@ -21,7 +21,7 @@ import {
 } from "./theme";
 
 /** Bump when the visual style changes so saved boards are re-rendered with it. */
-export const RENDERER_SOURCE = "dagre-v4-cards";
+export const RENDERER_SOURCE = "dagre-v5-white-cards";
 
 type Point = { x: number; y: number };
 type LayoutNode = NodeSize & { x: number; y: number; node: GraphNode };
