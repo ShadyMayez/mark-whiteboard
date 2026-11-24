@@ -88,14 +88,15 @@ export type FridayRuntime = WakeRuntime;
 export const DEFAULT_WAKE_KEYWORDS: readonly KeywordEntry[] = [
   {
     label: "Mark",
-    score: 1.5,
-    threshold: 0.25,
+    score: 2.2,
+    threshold: 0.16,
     matches: [
       { tokens: ["M", "AA1", "R", "K"] },
       { tokens: ["M", "AA2", "R", "K"] },
       { tokens: ["M", "AA0", "R", "K"] },
       { tokens: ["M", "AH1", "R", "K"] },
       { tokens: ["M", "AE1", "R", "K"] },
+      { tokens: ["M", "AO1", "R", "K"] },
     ],
   },
 ];
@@ -103,33 +104,98 @@ export const DEFAULT_WAKE_KEYWORDS: readonly KeywordEntry[] = [
 export const DEFAULT_STOP_KEYWORDS: readonly KeywordEntry[] = [
   {
     label: "Mark stop",
-    score: 1.5,
-    threshold: 0.25,
+    score: 2.2,
+    threshold: 0.16,
     matches: [
       { tokens: ["M", "AA1", "R", "K", "S", "T", "AA1", "P"] },
       { tokens: ["M", "AA2", "R", "K", "S", "T", "AA1", "P"] },
       { tokens: ["M", "AA1", "R", "K", "S", "T", "AO1", "P"] },
+      { tokens: ["M", "AH1", "R", "K", "S", "T", "AA1", "P"] },
     ],
   },
   {
     label: "Mark end",
-    score: 1.5,
-    threshold: 0.25,
+    score: 2.2,
+    threshold: 0.16,
     matches: [
       { tokens: ["M", "AA1", "R", "K", "EH1", "N", "D"] },
       { tokens: ["M", "AA2", "R", "K", "EH1", "N", "D"] },
+      { tokens: ["M", "AH1", "R", "K", "EH1", "N", "D"] },
+      { tokens: ["M", "AE1", "R", "K", "EH1", "N", "D"] },
+      { tokens: ["M", "AA1", "R", "K", "IH1", "N", "D"] },
     ],
   },
   {
     label: "Mark cancel",
-    score: 1.5,
-    threshold: 0.25,
+    score: 2.2,
+    threshold: 0.16,
     matches: [
       { tokens: ["M", "AA1", "R", "K", "K", "AE1", "N", "S", "AH0", "L"] },
       { tokens: ["M", "AA2", "R", "K", "K", "AE1", "N", "S", "AH1", "L"] },
     ],
   },
 ];
+
+/**
+ * Speech-aware automatic gain control ported from Jarvis (`crates/jarvis-core/src/agc.rs`).
+ * Tracks the background noise floor and steers speech frames toward -26 dBFS with a soft
+ * limiter above 0.7 so quiet laptop mics detect wake words cleanly on the first syllable.
+ */
+export class MicAgc {
+  public gain: number;
+  private noise = 0;
+
+  constructor(
+    initialGain = 4.0,
+    private readonly maxGain = 40.0,
+    private readonly target = 0.05,
+    private readonly enabled = true,
+  ) {
+    this.gain = Math.max(0.1, Math.min(Math.max(1.0, maxGain), initialGain));
+  }
+
+  get noiseFloor(): number {
+    return this.noise;
+  }
+
+  process(frame: Float32Array): Float32Array {
+    if (frame.length === 0) return frame;
+    let sum = 0;
+    for (let i = 0; i < frame.length; i += 1) {
+      sum += frame[i] * frame[i];
+    }
+    const level = Math.sqrt(sum / frame.length);
+
+    if (this.enabled) {
+      if (this.noise === 0) {
+        this.noise = level;
+      } else if (level < this.noise) {
+        this.noise = 0.7 * this.noise + 0.3 * level;
+      } else {
+        this.noise *= 1.002;
+      }
+      if (level > this.noise * 4.0 && level > 1e-4) {
+        const desired = Math.max(1.0, Math.min(this.maxGain, this.target / level));
+        if (desired < this.gain) {
+          this.gain = 0.6 * this.gain + 0.4 * desired;
+        } else {
+          this.gain += (desired - this.gain) * 0.03;
+        }
+      }
+    }
+
+    const g = this.gain;
+    for (let i = 0; i < frame.length; i += 1) {
+      const v = frame[i] * g;
+      if (Math.abs(v) <= 0.7) {
+        frame[i] = v;
+      } else {
+        frame[i] = Math.sign(v) * (0.7 + 0.3 * Math.tanh((Math.abs(v) - 0.7) / 0.3));
+      }
+    }
+    return frame;
+  }
+}
 
 export function sanitizePcmSamples(samples: Float32Array): Float32Array {
   for (let i = 0; i < samples.length; i++) {
@@ -191,17 +257,17 @@ export function wakeConfigFromEnvironment(): WakeConfig {
     modelMetadataPath: import.meta.env.VITE_MARK_KWS_METADATA_PATH?.trim() || import.meta.env.VITE_FRIDAY_KWS_METADATA_PATH?.trim() || "/wakeword/sherpa/preload.js.metadata",
     keywordConfigPath: import.meta.env.VITE_MARK_KEYWORD_CONFIG_PATH?.trim() || "/wakeword/mark.json",
     vadAssetPath: import.meta.env.VITE_MARK_VAD_ASSET_PATH?.trim() || import.meta.env.VITE_FRIDAY_VAD_ASSET_PATH?.trim() || "/wakeword/vad/",
-    keywordsScore: numeric(import.meta.env.VITE_MARK_KEYWORDS_SCORE ?? import.meta.env.VITE_FRIDAY_KEYWORDS_SCORE, 1.5),
-    keywordsThreshold: numeric(import.meta.env.VITE_MARK_KEYWORDS_THRESHOLD ?? import.meta.env.VITE_FRIDAY_KEYWORDS_THRESHOLD, 0.25),
-    stopScore: numeric(import.meta.env.VITE_MARK_STOP_SCORE ?? import.meta.env.VITE_FRIDAY_STOP_SCORE, 1.5),
-    stopThreshold: numeric(import.meta.env.VITE_MARK_STOP_THRESHOLD ?? import.meta.env.VITE_FRIDAY_STOP_THRESHOLD, 0.25),
+    keywordsScore: numeric(import.meta.env.VITE_MARK_KEYWORDS_SCORE ?? import.meta.env.VITE_FRIDAY_KEYWORDS_SCORE, 2.2),
+    keywordsThreshold: numeric(import.meta.env.VITE_MARK_KEYWORDS_THRESHOLD ?? import.meta.env.VITE_FRIDAY_KEYWORDS_THRESHOLD, 0.16),
+    stopScore: numeric(import.meta.env.VITE_MARK_STOP_SCORE ?? import.meta.env.VITE_FRIDAY_STOP_SCORE, 2.2),
+    stopThreshold: numeric(import.meta.env.VITE_MARK_STOP_THRESHOLD ?? import.meta.env.VITE_FRIDAY_STOP_THRESHOLD, 0.16),
     silenceMs: numeric(import.meta.env.VITE_MARK_SILENCE_MS ?? import.meta.env.VITE_FRIDAY_SILENCE_MS, 1_000),
     preSpeechPadMs: numeric(import.meta.env.VITE_MARK_PRE_SPEECH_PAD_MS ?? import.meta.env.VITE_FRIDAY_PRE_SPEECH_PAD_MS, 300),
     minSpeechMs: numeric(import.meta.env.VITE_MARK_MIN_SPEECH_MS ?? import.meta.env.VITE_FRIDAY_MIN_SPEECH_MS, 250),
     maxCommandMs: numeric(import.meta.env.VITE_MARK_MAX_COMMAND_MS ?? import.meta.env.VITE_FRIDAY_MAX_COMMAND_MS, 600_000),
     requirePause: flag(import.meta.env.VITE_MARK_REQUIRE_PAUSE, true),
-    leadingSilenceMs: numeric(import.meta.env.VITE_MARK_LEADING_SILENCE_MS, 300),
-    wakeWindowMs: numeric(import.meta.env.VITE_MARK_WAKE_WINDOW_MS, 1_600),
+    leadingSilenceMs: numeric(import.meta.env.VITE_MARK_LEADING_SILENCE_MS, 200),
+    wakeWindowMs: numeric(import.meta.env.VITE_MARK_WAKE_WINDOW_MS, 2_000),
     noCommandMs: numeric(import.meta.env.VITE_MARK_NO_COMMAND_MS, 6_000),
     verifyWakeMs: numeric(import.meta.env.VITE_MARK_VERIFY_WAKE_MS, 3_000),
   };
@@ -302,10 +368,10 @@ export function cleanMarkTranscript(text: string): string {
   }
 
   let cleaned = trimmed;
-  cleaned = cleaned.replace(/^(?:mark|مارك|friday|فرايدي)\b[\s,:.-]*/iu, "").trim();
+  cleaned = cleaned.replace(/^(?:(?:hey|hi|ok|okay|يا|اه|أه|تمام|طيب)\s+)?(?:mark|marc|marck|marks|marque|مارك|friday|فرايدي)\b[\s,:.-]*/iu, "").trim();
   cleaned = cleaned
     .replace(
-      /[\s,:.-]*(?:(?:mark|مارك|friday|فرايدي)\s+)?(?:stop|end|finish|cancel|ستوب|اند|إند|انتهى|انتهي|كانسل)[\s.?!]*$/iu,
+      /[\s,:.-]*(?:(?:mark|marc|marck|مارك|friday|فرايدي)\s+)?(?:stop|end|finish|cancel|ستوب|اند|إند|انتهى|انتهي|كانسل)[\s.?!]*$/iu,
       "",
     )
     .trim();
@@ -315,22 +381,33 @@ export function cleanMarkTranscript(text: string): string {
 
 export const cleanFridayTranscript = cleanMarkTranscript;
 
-const EXACT_WAKE_TOKENS = new Set(["mark", "marc", "marck", "marks", "marky", "مارك", "ماركو"]);
+const EXACT_WAKE_TOKENS = new Set(["mark", "marc", "marck", "marks", "marque", "marke", "marco", "مارك", "ماركو", "مرك", "مارق", "ماك"]);
+// How speech-to-text tends to spell a spoken "Mark": mak, mac, mack, merk, murk, maark, mork…
+const MARK_LIKE_EN = /^m[aeiouh]{1,3}r?[ckgq]{1,2}s?$/;
+const isMarkLike = (token: string) => EXACT_WAKE_TOKENS.has(token) || MARK_LIKE_EN.test(token);
+const WAKE_GREETINGS = new Set(["hey", "hi", "ok", "okay", "oh", "ya", "يا", "اه", "أه", "تمام", "طيب"]);
+const TRAILING_STOP_RE = /(?:^|\s)(?:mark|marc|marck|مارك|friday|فرايدي)\s+(?:end|stop|cancel|اند|إند|ستوب|انتهى|انتهي|كانسل)[\s.?!،]*$/iu;
 const normalizeToken = (word: string) => word.replace(/[^\w\u0600-\u06ff]/gu, "").toLowerCase();
 
 /**
- * Looks at the first words of the live transcript (aligned to the utterance onset)
- * and returns a reason when the keyword spotter clearly matched part of a longer
- * word — "market", "remark", "bookmark", "مركز", "ماركت" … — instead of "Mark".
- * Unknown transcripts return null: we only reject when we are sure.
+ * Looks at the opening words of the transcript (aligned to the utterance onset)
+ * and returns a reason when the keyword spotter matched part of a longer word
+ * ("market", "remark", "مركز") or, when `requireMark` is true, when the
+ * opening words are clearly not "Mark" at all.
  */
-export function detectFalseWake(text: string): string | null {
-  const tokens = text.trim().split(/\s+/).map(normalizeToken).filter(Boolean).slice(0, 3);
+export function detectFalseWake(text: string, requireMark = false): string | null {
+  const tokens = text.trim().split(/\s+/).map(normalizeToken).filter(Boolean).slice(0, 4);
   if (tokens.length === 0) return null;
-  if (tokens.some((token) => EXACT_WAKE_TOKENS.has(token))) return null;
-  for (const token of tokens.slice(0, 2)) {
+  const start = tokens.length > 1 && WAKE_GREETINGS.has(tokens[0]) ? 1 : 0;
+  const opening = tokens.slice(start, start + 2);
+  if (opening.some(isMarkLike)) return null;
+  for (const token of opening) {
     if (/mar[ck]/.test(token)) return `heard "${token}", not "Mark"`;
-    if (/^(?:ال)?م(?:ا|َ)?رك/.test(token)) return `heard "${token}", not "مارك"`;
+    // A longer Arabic word that starts like Mark: مركز, ماركت, مركب, المركز…
+    if (/^(?:ال)?م(?:ا|َ)?رك[\u0600-\u06ff]+/.test(token)) return `heard "${token}", not "مارك"`;
+  }
+  if (requireMark && opening.length > 0) {
+    return `heard "${opening[0]}", not "Mark"`;
   }
   return null;
 }
@@ -341,19 +418,33 @@ const browserRuntime: WakeRuntime = {
     let stream: MediaStream | null = null;
     let audioContext: AudioContext | null = null;
     let vad: MicVAD | null = null;
-    let spotter: KeywordSpotter | null = null;
+    let wakeSpotter: KeywordSpotter | null = null;
+    let stopSpotter: KeywordSpotter | null = null;
+    let stopSpotterPromise: Promise<KeywordSpotter> | null = null;
+    let activeSpotter: KeywordSpotter | null = null;
+    const agc = new MicAgc(4.0, 40.0, 0.05, true);
     const frameQueue = new SerialFrameQueue<Awaited<ReturnType<KeywordSpotter["processAudio"]>>>();
     let keywordEnabled = true;
+    const controller = new AbortController();
+    signal.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
 
     try {
-      console.info("Mark initialization: requesting microphone");
+      console.info("Mark initialization: requesting microphone and preloading assets");
       let microphoneTimedOut = false;
       const microphoneRequest = navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, autoGainControl: true, noiseSuppression: true },
+        audio: { channelCount: 1, echoCancellation: false, autoGainControl: false, noiseSuppression: false },
       });
       microphoneRequest.then((lateStream) => {
         if (microphoneTimedOut || signal.aborted) lateStream.getTracks().forEach((track) => track.stop());
       }).catch(() => undefined);
+
+      // Fetch KWS assets (and warm VAD/ORT cache) in parallel with mic permission
+      const assetsPromise = Promise.all([
+        fetchRequired(config.modelDataPath, "Sherpa KWS model").then((r) => r.arrayBuffer()),
+        fetchRequired(config.modelMetadataPath, "Sherpa KWS metadata").then((r) => r.json()),
+      ]);
+      void fetch(`${config.vadAssetPath}silero_vad_v5.onnx`).catch(() => undefined);
+      void fetch(ORT_WASM_BINARY_URL).catch(() => undefined);
 
       try {
         stream = await untilAborted(within(microphoneRequest, 20_000, "Microphone permission timed out. Allow microphone access, then enable Mark again."), signal);
@@ -362,42 +453,39 @@ const browserRuntime: WakeRuntime = {
         throw reason;
       }
 
-      console.info("Mark initialization: loading local KWS assets");
-      const [dataResponse, metadataResponse] = await Promise.all([
-        fetchRequired(config.modelDataPath, "Sherpa KWS model"),
-        fetchRequired(config.modelMetadataPath, "Sherpa KWS metadata"),
-      ]);
+      const [modelBytes, modelMetadata] = await assetsPromise;
+      signal.throwIfAborted();
 
-      const { wake: initialKeywords } = createKeywordsForConfig(config);
-      const worker = new Worker(new URL("../workers/fridayKws.worker.ts", import.meta.url), { type: "module" });
-      const controller = new AbortController();
-      signal.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
+      const { wake: initialKeywords, stop: stopKeywords } = createKeywordsForConfig(config);
+      const wakeWorker = new Worker(new URL("../workers/fridayKws.worker.ts", import.meta.url), { type: "module" });
 
-      const initializeSpotter = createKeywordSpotter({
-        model: { data: await dataResponse.arrayBuffer(), metadata: await metadataResponse.json() },
+      const initializeWake = createKeywordSpotter({
+        model: { data: modelBytes.slice(0), metadata: modelMetadata },
         keywords: initialKeywords,
         maxActivePaths: 6,
         maxPendingAudio: 4,
         signal: controller.signal,
-      }, { worker });
+      }, { worker: wakeWorker });
 
-      console.info("Mark initialization: starting sherpa-onnx WASM");
-      spotter = await within(initializeSpotter, 90_000, "The local Mark keyword engine did not finish starting.").catch((reason) => {
-        controller.abort(reason);
-        throw reason;
-      });
-
-      console.info("Mark initialization: starting local audio stream");
+      console.info("Mark initialization: starting local audio stream + sherpa-onnx WASM");
       audioContext = new AudioContext({ sampleRate: SAMPLE_RATE });
       if (audioContext.state === "suspended") {
-        void audioContext.resume().catch(() => undefined);
+        // Browsers keep audio paused until the page is interacted with. Resume on the very first
+        // pointer, touch, key, or focus, and keep retrying briefly in case the policy allows it.
+        const context = audioContext;
         const resumeAudio = () => {
-          if (audioContext && audioContext.state === "suspended") {
-            void audioContext.resume().catch(() => undefined);
-          }
+          if (context.state !== "suspended") { stopResuming(); return; }
+          void context.resume().then(() => { if (context.state === "running") stopResuming(); }).catch(() => undefined);
         };
-        window.addEventListener("click", resumeAudio, { once: true });
-        window.addEventListener("keydown", resumeAudio, { once: true });
+        const events = ["pointerdown", "touchstart", "keydown", "focus", "visibilitychange"] as const;
+        const retry = window.setInterval(resumeAudio, 1_000);
+        const stopResuming = () => {
+          window.clearInterval(retry);
+          events.forEach((name) => window.removeEventListener(name, resumeAudio, true));
+        };
+        events.forEach((name) => window.addEventListener(name, resumeAudio, true));
+        signal.addEventListener("abort", stopResuming, { once: true });
+        resumeAudio();
       }
       const vadOptions: Partial<RealTimeVADOptions> = {
         model: "v5",
@@ -406,8 +494,8 @@ const browserRuntime: WakeRuntime = {
         audioContext,
         baseAssetPath: config.vadAssetPath,
         onnxWASMBasePath: "./",
-        positiveSpeechThreshold: 0.5,
-        negativeSpeechThreshold: 0.35,
+        positiveSpeechThreshold: 0.35,
+        negativeSpeechThreshold: 0.2,
         redemptionMs: config.silenceMs,
         preSpeechPadMs: config.preSpeechPadMs,
         minSpeechMs: config.minSpeechMs,
@@ -419,12 +507,13 @@ const browserRuntime: WakeRuntime = {
         onSpeechEnd: () => undefined,
         onVADMisfire: () => undefined,
         onFrameProcessed: (probabilities, rawFrame) => {
-          const frame = sanitizePcmSamples(new Float32Array(rawFrame));
+          const frame = agc.process(sanitizePcmSamples(new Float32Array(rawFrame)));
           callbacks.onAudioFrame(frame, probabilities.isSpeech);
-          if (!keywordEnabled) return;
+          if (!keywordEnabled || !activeSpotter) return;
+          const targetSpotter = activeSpotter;
           frameQueue.enqueue(
             frame,
-            (samples) => spotter!.processAudio(sanitizePcmSamples(samples), SAMPLE_RATE),
+            (samples) => targetSpotter.processAudio(sanitizePcmSamples(samples), SAMPLE_RATE),
             (detections) => {
               for (const detection of detections) {
                 callbacks.onDetection(detection.label);
@@ -438,12 +527,39 @@ const browserRuntime: WakeRuntime = {
           ort.env.wasm.wasmPaths = { mjs: ORT_WASM_MODULE_URL, wasm: ORT_WASM_BINARY_URL };
         },
       };
-      vad = await MicVAD.new(vadOptions);
+
+      // Initialize wake spotter and Silero VAD concurrently so "Mark" is ready as fast as possible
+      [wakeSpotter, vad] = await within(
+        Promise.all([initializeWake, MicVAD.new(vadOptions)]),
+        90_000,
+        "The local Mark keyword engine did not finish starting.",
+      ).catch((reason) => {
+        controller.abort(reason);
+        throw reason;
+      });
       signal.throwIfAborted();
+      activeSpotter = wakeSpotter;
       await vad.start();
+
+      // Warm stopSpotter in the background after Mark is already listening for "Mark"
+      const stopWorker = new Worker(new URL("../workers/fridayKws.worker.ts", import.meta.url), { type: "module" });
+      stopSpotterPromise = createKeywordSpotter({
+        model: { data: modelBytes, metadata: modelMetadata },
+        keywords: stopKeywords,
+        maxActivePaths: 6,
+        maxPendingAudio: 4,
+        signal: controller.signal,
+      }, { worker: stopWorker }).then((spotter) => {
+        stopSpotter = spotter;
+        return spotter;
+      });
+      void stopSpotterPromise.catch(() => undefined);
+
       console.info("Mark initialization: ready");
     } catch (reason) {
-      spotter?.dispose();
+      controller.abort(reason);
+      wakeSpotter?.dispose();
+      (stopSpotter as KeywordSpotter | null)?.dispose();
       await vad?.destroy().catch(() => undefined);
       stream?.getTracks().forEach((track) => track.stop());
       await audioContext?.close().catch(() => undefined);
@@ -459,11 +575,19 @@ const browserRuntime: WakeRuntime = {
     return {
       setKeywords: async (keywords) => {
         frameQueue.invalidate();
-        await spotter!.setKeywords(keywords, { maxActivePaths: 6 });
+        const isStop = keywords.some((k) => {
+          const l = k.label.toLowerCase();
+          return l.includes("stop") || l.includes("end") || l.includes("cancel");
+        });
+        const nextSpotter = isStop
+          ? (stopSpotter ?? (stopSpotterPromise ? await stopSpotterPromise : wakeSpotter!))
+          : wakeSpotter!;
+        activeSpotter = nextSpotter;
+        await nextSpotter.reset();
       },
       resetKeyword: async () => {
         frameQueue.invalidate();
-        await spotter!.reset();
+        await activeSpotter?.reset();
       },
       setKeywordEnabled: (enabled) => {
         frameQueue.invalidate();
@@ -471,12 +595,15 @@ const browserRuntime: WakeRuntime = {
       },
       dispose: async () => {
         keywordEnabled = false;
+        activeSpotter = null;
+        controller.abort(new DOMException("Wake word disposed", "AbortError"));
         frameQueue.dispose();
-        spotter?.dispose();
+        wakeSpotter?.dispose();
+        stopSpotter?.dispose();
         await vad?.destroy().catch(() => undefined);
         stream?.getTracks().forEach((track) => track.stop());
         await audioContext?.close().catch(() => undefined);
-        vad = null; stream = null; audioContext = null;
+        vad = null; stream = null; audioContext = null; wakeSpotter = null; stopSpotter = null;
       },
     };
   },
@@ -496,13 +623,14 @@ export class MarkAssistant {
   private initializeController: AbortController | null = null;
   private preRollBuffer: Float32Array[] = [];
   private commandFrames: Float32Array[] = [];
-  // Utterance tracking from VAD probabilities (hysteresis 0.5 / 0.35).
+  // Recent VAD speech probabilities, one per audio frame (newest last). Kept across
+  // re-arms because the microphone stream is continuous.
   private hasSpeechProbability = false;
+  private speechHistory: number[] = [];
+  private frameMs = 32;
+  /** Frames from the newest frame back to where the accepted wake utterance began. */
+  private wakeLeadFrames = 0;
   private speaking = false;
-  private silenceSamples = Number.POSITIVE_INFINITY;
-  private samplesSinceOnset = Number.POSITIVE_INFINITY;
-  private framesSinceOnset = Number.POSITIVE_INFINITY;
-  private onsetQualified = false;
   // Post-wake guards.
   private wakeVerified = false;
   private commandSpeechSamples = 0;
@@ -574,6 +702,7 @@ export class MarkAssistant {
       this.clearMaxTimer();
       this.preRollBuffer = [];
       this.commandFrames = [];
+      this.wakeVerified = false;
       if (this.sttSession) {
         this.sttSession.close();
         this.sttSession = null;
@@ -617,23 +746,62 @@ export class MarkAssistant {
 
   private trackSpeech(samples: number, probability: number): void {
     this.hasSpeechProbability = true;
-    const wasSpeaking = this.speaking;
-    if (probability >= 0.5) this.speaking = true;
-    else if (probability < 0.35) this.speaking = false;
-    if (this.speaking && !wasSpeaking) {
-      this.onsetQualified = this.silenceSamples >= this.samplesFor(this.config.leadingSilenceMs ?? 300);
-      this.samplesSinceOnset = 0;
-      this.framesSinceOnset = 0;
+    this.frameMs = (samples / SAMPLE_RATE) * 1000 || this.frameMs;
+    this.speechHistory.push(probability);
+    const keep = Math.ceil(4_000 / this.frameMs);
+    if (this.speechHistory.length > keep) this.speechHistory.splice(0, this.speechHistory.length - keep);
+    if (probability >= 0.4) this.speaking = true;
+    else if (probability < 0.25) this.speaking = false;
+  }
+
+  /**
+   * Looks back from the moment "Mark" was spotted and finds where its utterance began.
+   * "Mark" counts when the speech holding it started after a short pause, so it fires on the
+   * first try even when the VAD barely registers a short word, yet never mid-sentence
+   * ("…the market…") or on noise with no speech at all. Returns frames from the newest
+   * frame back to the utterance start, or null to ignore the detection.
+   */
+  private findWakeUtteranceStart(): number | null {
+    const history = this.speechHistory;
+    const leadMs = this.config.leadingSilenceMs ?? 200;
+    const windowMs = this.config.wakeWindowMs ?? 2_000;
+    const VOICED = 0.15;
+    const SILENT = 0.3;
+    let heardWord = false;
+    let silentRun = 0;
+    let sawShortGap = false;
+    for (let back = 1; back <= history.length; back += 1) {
+      const probability = history[history.length - back];
+      const msBack = back * this.frameMs;
+      if (!heardWord) {
+        // Skip the quiet tail between the end of "Mark" and the detection arriving.
+        if (probability >= VOICED) heardWord = true;
+        else if (msBack > 900) return null;
+        continue;
+      }
+      if (probability < SILENT) {
+        silentRun += 1;
+        if (silentRun * this.frameMs >= leadMs) return back - silentRun;
+      } else {
+        if (silentRun > 0) sawShortGap = true;
+        silentRun = 0;
+        if (msBack > windowMs) return null;
+      }
     }
-    this.silenceSamples = this.speaking ? 0 : this.silenceSamples + samples;
-    this.samplesSinceOnset += samples;
-    this.framesSinceOnset += 1;
+    // Listening only just started: accept when all we heard is this one utterance.
+    return heardWord && !sawShortGap ? history.length : null;
   }
 
   /** "Mark" is only a wake word at the start of a new utterance, never inside a sentence. */
   private wakeAllowed(): boolean {
-    if (this.config.requirePause === false || !this.hasSpeechProbability) return true;
-    return this.onsetQualified && this.samplesSinceOnset <= this.samplesFor(this.config.wakeWindowMs ?? 1_600);
+    if (this.config.requirePause === false || !this.hasSpeechProbability) {
+      this.wakeLeadFrames = 0;
+      return true;
+    }
+    const start = this.findWakeUtteranceStart();
+    if (start === null) return false;
+    this.wakeLeadFrames = start;
+    return true;
   }
 
   private handleAudioFrame(frame: Float32Array, speechProbability?: number): void {
@@ -747,7 +915,7 @@ export class MarkAssistant {
 
   /** Frames from just before the utterance onset; falls back to the plain pre-roll window. */
   private wakeUtteranceFrames(): Float32Array[] {
-    if (!this.hasSpeechProbability || !Number.isFinite(this.framesSinceOnset)) {
+    if (!this.hasSpeechProbability || this.wakeLeadFrames === 0) {
       const padSamples = this.samplesFor(this.config.preSpeechPadMs);
       const frames: Float32Array[] = [];
       let total = 0;
@@ -757,25 +925,34 @@ export class MarkAssistant {
       }
       return frames;
     }
-    const padFrames = 4; // ~128 ms of lead-in at 512-sample VAD frames
-    const count = Math.min(this.preRollBuffer.length, this.framesSinceOnset + padFrames);
+    const padFrames = 8; // ~256 ms of lead-in at 512-sample VAD frames so "M" in "Mark" is never clipped
+    const count = Math.min(this.preRollBuffer.length, this.wakeLeadFrames + padFrames);
     return this.preRollBuffer.slice(this.preRollBuffer.length - count);
   }
 
-  /** Returns false (and drops the recording) when the transcript proves the wake was a false match. */
+  /** Returns false (and drops the recording) when the transcript proves the wake was not "Mark". */
   private verifyWakeTranscript(text: string): boolean {
-    if (this.wakeVerified || this.state !== "recording_command") return true;
-    if (this.runtime.now() - this.recordingStartedAt > (this.config.verifyWakeMs ?? 3_000)) {
-      this.wakeVerified = true;
-      return true;
+    if (this.state !== "recording_command") return true;
+    const elapsed = this.runtime.now() - this.recordingStartedAt;
+    if (!this.wakeVerified) {
+      const tokens = text.trim().split(/\s+/).map(normalizeToken).filter(Boolean);
+      // Only call it "not Mark" once there are enough words to be sure; a single word or a
+      // slow transcript must never throw away a real wake.
+      const enoughWords = tokens.length >= 3;
+      const reason = detectFalseWake(text, enoughWords);
+      if (reason) {
+        console.info(`[Mark KWS] False wake rejected: ${reason}`);
+        void this.abandonRecording(() => this.callbacks.onFalseWake?.(reason));
+        return false;
+      }
+      if (enoughWords || tokens.some(isMarkLike) || elapsed >= (this.config.verifyWakeMs ?? 3_000)) {
+        this.wakeVerified = true;
+      }
     }
-    const reason = detectFalseWake(text);
-    if (reason) {
-      console.info(`[Mark KWS] False wake rejected: ${reason}`);
-      void this.abandonRecording(() => this.callbacks.onFalseWake?.(reason));
-      return false;
+    if (this.wakeVerified && elapsed >= 1_000 && TRAILING_STOP_RE.test(text)) {
+      console.info("[Mark STT] Detected trailing stop phrase in live transcript");
+      void this.finishRecording("stop");
     }
-    if (text.trim().split(/\s+/).filter(Boolean).length >= 3) this.wakeVerified = true;
     return true;
   }
 
@@ -816,6 +993,19 @@ export class MarkAssistant {
         console.warn("[MarkAssistant] Scribe finalize error:", err);
       }
       this.sttSession = null;
+    }
+
+    if (!this.wakeVerified && realtimeTranscript) {
+      const finalTokens = realtimeTranscript.trim().split(/\s+/).filter(Boolean);
+      const reason = detectFalseWake(realtimeTranscript, finalTokens.length >= 3);
+      if (reason) {
+        console.info(`[Mark KWS] Final false wake rejected: ${reason}`);
+        this.commandFrames = [];
+        this.preRollBuffer = [];
+        this.callbacks.onFalseWake?.(reason);
+        await this.rearm();
+        return;
+      }
     }
 
     const totalLength = this.commandFrames.reduce((acc, f) => acc + f.length, 0);

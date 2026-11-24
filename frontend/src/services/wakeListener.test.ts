@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MarkAssistant,
   FridayAssistant,
+  MicAgc,
   SerialFrameQueue,
   cleanMarkTranscript,
   cleanFridayTranscript,
@@ -522,13 +523,94 @@ describe("detectFalseWake", () => {
     expect(detectFalseWake("مركب")).not.toBeNull();
   });
 
-  it("accepts real wake phrases and unknown text", () => {
+  it("accepts real wake phrases and rejects non-Mark when requireMark is true", () => {
     expect(detectFalseWake("Mark, add a payment step")).toBeNull();
     expect(detectFalseWake("hey Mark create a flow")).toBeNull();
     expect(detectFalseWake("مارك ضيف خطوة")).toBeNull();
     expect(detectFalseWake("Marc add login")).toBeNull();
     expect(detectFalseWake("create a new flow")).toBeNull();
     expect(detectFalseWake("")).toBeNull();
+
+    // Strict check: if it is not Mark, it must be rejected
+    expect(detectFalseWake("create a new flow", true)).not.toBeNull();
+    expect(detectFalseWake("hello world", true)).not.toBeNull();
+    expect(detectFalseWake("اعمل فلو جديد", true)).not.toBeNull();
+    expect(detectFalseWake("Mark add a step", true)).toBeNull();
+    expect(detectFalseWake("hey Mark add a step", true)).toBeNull();
+    expect(detectFalseWake("مارك ضيف خطوة", true)).toBeNull();
   });
 });
 
+describe("MicAgc", () => {
+  it("boosts quiet speech toward target and soft-limits loud peaks without clipping", () => {
+    const agc = new MicAgc(1.0, 40.0, 0.05, true);
+    const tone = (amp: number, n = 512) =>
+      Float32Array.from({ length: n }, (_, i) => amp * Math.sin(i * 0.1));
+    for (let i = 0; i < 30; i += 1) agc.process(tone(0.0005));
+    let out = tone(0.004);
+    for (let i = 0; i < 250; i += 1) out = agc.process(tone(0.004));
+    const rms = Math.sqrt(out.reduce((acc, v) => acc + v * v, 0) / out.length);
+    expect(rms).toBeGreaterThan(0.02);
+    expect(rms).toBeLessThan(0.1);
+
+    const loud = agc.process(tone(0.5));
+    expect(loud.every((v) => Math.abs(v) <= 1.0)).toBe(true);
+  });
+});
+
+
+describe("Mark wakes on the first try", () => {
+  const start = async () => {
+    const test = harness();
+    const assistant = new MarkAssistant({ onState: vi.fn(), onCommand: vi.fn(), onError: vi.fn() }, config, test.runtime);
+    await assistant.enable();
+    return { test, assistant };
+  };
+
+  it("accepts a short, quiet Mark the VAD barely registers", async () => {
+    const { test, assistant } = await start();
+    test.vadFrames(1_000, 0.02); // quiet room
+    test.vadFrames(320, 0.28); // "Mark" never reaches the old 0.5 speech threshold
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("accepts Mark when the detection arrives after the word has ended", async () => {
+    const { test, assistant } = await start();
+    test.vadFrames(1_000, 0.02);
+    test.vadFrames(350, 0.8);
+    test.vadFrames(250, 0.05); // detection lags the end of the word
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("still wakes on the first Mark after a previous command was handled", async () => {
+    const { test, assistant } = await start();
+    test.vadFrames(800, 0.02);
+    test.vadFrames(350, 0.8);
+    test.detect("Mark");
+    await flush();
+    await assistant.rearm();
+    test.vadFrames(1_500, 0.03);
+    test.vadFrames(300, 0.6);
+    test.detect("Mark");
+    await flush();
+    expect(assistant.currentState).toBe("recording_command");
+  });
+
+  it("treats common transcriber spellings of Mark as Mark", () => {
+    expect(detectFalseWake("Mac add a payment step", true)).toBeNull();
+    expect(detectFalseWake("Mack, create a flow", true)).toBeNull();
+    expect(detectFalseWake("Merk add login", true)).toBeNull();
+    expect(detectFalseWake("مرك ضيف خطوة", true)).toBeNull();
+    expect(detectFalseWake("مارق اعمل فلو", true)).toBeNull();
+  });
+
+  it("still rejects words that only start like Mark", () => {
+    expect(detectFalseWake("marketing plan for", true)).not.toBeNull();
+    expect(detectFalseWake("المركز الرئيسي هنا", true)).not.toBeNull();
+    expect(detectFalseWake("make a new flow", true)).not.toBeNull();
+  });
+});
