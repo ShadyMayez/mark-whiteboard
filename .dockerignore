@@ -1,0 +1,15 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+frontend/dist
+backend/data/local
+spikes
+asr
+_references
+models
+.git
+**/.env
+**/.env.*
+!**/.env.example
+deploy/.env

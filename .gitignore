@@ -22,3 +22,5 @@ backend/.pytest_cache/
 *.mp3
 *.webm
 .DS_Store
+backend/data/local/
+deploy/.env

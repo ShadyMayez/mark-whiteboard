@@ -378,3 +378,44 @@ html, body, #root { width: 100%; height: 100%; margin: 0; }
 /* Solid black top bar and sidebar. */
 .topbar { background: #000; border-bottom-color: #1f0a0a; }
 .workflow-sidebar { background: #000; border-right-color: #1f0a0a; }
+
+/* ===== Sign-in and loading screens (Vocus stage) ===== */
+.login-stage {
+  min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box;
+  background:
+    radial-gradient(ellipse 50% 60% at 40% 45%, rgba(190, 40, 14, .45), rgba(120, 18, 8, .12) 55%, transparent 78%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, .25) 0 16px, rgba(255, 255, 255, .015) 16px 26px, rgba(0, 0, 0, .2) 26px 40px),
+    linear-gradient(180deg, #1a0505 0%, #0b0303 60%, #040101 100%);
+}
+.login-card { width: min(420px, 100%); padding: 34px 32px 26px; border: 1px solid var(--vx-line-strong); border-radius: 20px; background: rgba(8, 3, 3, .88); box-shadow: 0 30px 80px rgba(0, 0, 0, .7), 0 0 60px rgba(232, 65, 31, .12); backdrop-filter: blur(10px); box-sizing: border-box; }
+.login-brand { margin-bottom: 26px; }
+.login-card .vocus-logo b { font-size: 38px; }
+.login-card .vocus-logo em { font-size: 19px; }
+.login-card h1 { margin: 0; font-size: 15px; letter-spacing: .3em; text-transform: uppercase; color: var(--vx-red); }
+.login-sub { margin: 8px 0 22px; color: var(--vx-muted); font-size: 15px; line-height: 1.5; }
+.login-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 18px; border: 1px solid var(--vx-line); border-radius: 12px; background: #0e0606; }
+.login-tabs button { border: 0; border-radius: 9px; padding: 9px; color: var(--vx-muted); background: transparent; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.login-tabs button.active { color: #fff; background: linear-gradient(135deg, #b3200e, #e8411f); box-shadow: 0 4px 16px rgba(232, 65, 31, .3); }
+.login-form { display: grid; gap: 14px; }
+.login-form label { display: grid; gap: 6px; }
+.login-form label > span { color: var(--vx-text); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.login-form label small { color: var(--vx-faint); font-weight: 400; }
+.login-form input { height: 44px; padding: 0 14px; border: 1px solid var(--vx-line-strong); border-radius: 10px; color: var(--vx-text); background: #120707; font: inherit; font-size: 14px; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.login-form input::placeholder { color: var(--vx-faint); }
+.login-form input:focus { border-color: var(--vx-red); box-shadow: 0 0 0 3px rgba(232, 65, 31, .2); }
+.login-error { margin: 0; padding: 10px 12px; border: 1px solid #5a160e; border-radius: 10px; color: #ffd4cc; background: #2a0906; font-size: 13px; }
+.login-submit { height: 46px; margin-top: 4px; border: 0; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #b3200e, #e8411f); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 24px rgba(232, 65, 31, .3); transition: transform .12s ease, filter .15s ease; }
+.login-submit:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.login-submit:disabled { opacity: .6; cursor: wait; }
+.login-foot { margin: 18px 0 0; color: var(--vx-faint); font-size: 12px; text-align: center; }
+.loading-card { display: grid; justify-items: center; gap: 18px; text-align: center; }
+.loading-ring { width: 42px; height: 42px; border: 3px solid rgba(232, 65, 31, .2); border-top-color: var(--vx-red); border-radius: 50%; animation: vx-spin .9s linear infinite; }
+@keyframes vx-spin { to { transform: rotate(360deg); } }
+
+/* Signed-in account chip in the top bar */
+.account-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 6px; border: 1px solid var(--vx-line-strong); border-radius: 999px; background: #0c0505; }
+.account-avatar { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--vx-red); font-size: 12px; font-weight: 700; }
+.account-email { max-width: 170px; overflow: hidden; color: var(--vx-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.account-signout { border: 0; border-radius: 999px; padding: 5px 10px; color: var(--vx-text); background: var(--vx-card-hover); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.account-signout:hover { background: #3d130e; }
+@media (max-width: 760px) { .account-email { display: none; } }

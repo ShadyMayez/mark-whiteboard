@@ -12,7 +12,7 @@ import { getHealth, interpretCommand, parseCommand, routeWorkflow, transcribeAud
 import { recordAudio, stopRecording, type RecorderState } from "./services/audioRecorder";
 import type { FridayState } from "./services/fridayState";
 import { FridayAssistant, cleanFridayTranscript, type FridayCaptureMetrics } from "./services/wakeListener";
-import { emptyGraph, loadWorkspace, MAX_HISTORY, newSession, newWorkflow, summarizeGraph, WORKSPACE_STORAGE_KEY, type Session, type Workflow, type Workspace } from "./workspace";
+import { emptyGraph, MAX_HISTORY, newSession, newWorkflow, summarizeGraph, type Session, type Workflow, type Workspace } from "./workspace";
 import "./styles.css";
 
 function sameGraph(left: Graph, right: Graph): boolean { return JSON.stringify(left) === JSON.stringify(right); }
@@ -69,11 +69,18 @@ function extractChoicesFromQuestion(question: string): string[] {
   return [];
 }
 
-export function App() {
+export interface AppProps {
+  initialWorkspace: Workspace;
+  /** Called (debounced) with the workspace to store: the browser in local mode, the user's container when signed in. */
+  persistWorkspace: (workspace: Workspace) => void;
+  account?: { email: string; onSignOut: () => void };
+}
+
+export function App({ initialWorkspace, persistWorkspace, account }: AppProps) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
-  const [workspace, setWorkspace] = useState<Workspace>(loadWorkspace);
+  const [workspace, setWorkspace] = useState<Workspace>(initialWorkspace);
   const [command, setCommand] = useState("");
   const [status, setStatus] = useState<"idle" | "understanding" | "choosing" | "rendering">("idle");
   const [message, setMessage] = useState("");
@@ -148,7 +155,7 @@ export function App() {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       const persisted = { ...workspace, sessions: workspace.sessions.map((session) => ({ ...session, workflows: session.workflows.map((workflow) => ({ ...workflow, graphHistory: workflow.graphHistory.slice(-MAX_HISTORY), elements: workflow.elements.filter((element) => !element.isDeleted) })), boardElements: session.boardElements.filter((element) => !element.isDeleted) })) };
-      localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(persisted));
+      persistWorkspace(persisted as Workspace);
     }, 300);
     return () => { if (saveTimer.current !== null) window.clearTimeout(saveTimer.current); };
   }, [workspace]);
@@ -463,6 +470,13 @@ export function App() {
         <button className="clear-board" type="button" disabled={!activeWorkflow} onClick={clearWorkflow}>
           Clear Workflow
         </button>
+        {account && (
+          <div className="account-chip" title={account.email}>
+            <span className="account-avatar" aria-hidden="true">{account.email.slice(0, 1).toUpperCase()}</span>
+            <span className="account-email">{account.email}</span>
+            <button type="button" className="account-signout" onClick={account.onSignOut}>Sign out</button>
+          </div>
+        )}
       </header>
 
       {(error || clarification) && (
