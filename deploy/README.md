@@ -27,5 +27,6 @@ Run `deploy/up.sh` again after code changes; it rebuilds and keeps every user's 
 ## Good to know
 
 - The quick-tunnel URL (`*.trycloudflare.com`) changes whenever the tunnel container restarts. For a fixed address, create a named tunnel in a Cloudflare account.
-- The demo is online only while this computer is on. Rootless containers also stop at logout unless lingering is enabled (`loginctl enable-linger $USER`), and need `systemctl --user enable podman-restart.service` to come back after a reboot.
+- The demo is online only while this computer is on. It keeps running after logout (lingering is on: `loginctl enable-linger $USER`) and comes back after a reboot (`systemctl --user enable podman-restart.service` plus `restart: always`).
+- After a reboot the link is different: run `deploy/url.sh` to print the current one.
 - Voice needs HTTPS (the tunnel provides it) and microphone permission in the browser. Typing a command (the **Type** button or `/`) works everywhere.
